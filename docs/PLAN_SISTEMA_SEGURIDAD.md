@@ -115,4 +115,4 @@ Cámara → Undistort → ROI → YCrCb → Máscara (piel ∧ resta de fondo) �
 
 ## Estado
 
-Fases 0 a 5 hechas. Pendiente: fase 6 (pruebas y métricas en casa) y fase 7 (documentación e informe). La marcha del proyecto está en la tabla de estado del [README](../README.md).
+Fases 0 a 6 hechas. Pendiente: fase 7 (figuras, vídeo e informe). La marcha del proyecto está en la tabla de estado del [README](../README.md).

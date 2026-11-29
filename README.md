@@ -110,7 +110,7 @@ python eval_clasificador.py [--guardar]   # evaluación offline (matriz de confu
 python entrenar.py                        # entrena con todo el dataset -> data/modelo.npz
 ```
 
-`classifier.py` es un k-NN (k = 3) sobre el HOG de la máscara. La distancia media a los 3 vecinos más cercanos se compara con un umbral tau (percentil 95 de las distancias entre muestras de la misma letra en otros bloques): si lo supera, la etiqueta es `"?"` (hay mano pero no es ninguno de los 5 signos). La evaluación `eval_clasificador.py` es anidada con bloques (leave-one-block-out), con una sola sesión de grabación, así que es optimista: 100 % global, 100 % en cada letra y sin confusiones U↔B. Con el dataset actual tau (P95) vale 0,562. El rechazo por tau solo detecta gestos muy distintos de las letras entrenadas: en una prueba aproximada (dejar una letra fuera del entrenamiento) la U ausente se sigue aceptando en el 72,5 % de sus frames y la I en el 35 %, porque se parecen a otras letras; C, B y L ausentes se rechazan siempre. La falsa aceptación real de la secuencia completa se mide en la fase 6.
+`classifier.py` es un k-NN (k = 3) sobre el HOG de la máscara. La distancia media a los 3 vecinos más cercanos se compara con un umbral tau (percentil 95 de las distancias entre muestras de la misma letra en otros bloques): si lo supera, la etiqueta es `"?"` (hay mano pero no es ninguno de los 5 signos). La evaluación `eval_clasificador.py` es anidada con bloques (leave-one-block-out), con una sola sesión de grabación, así que es optimista: 100 % global, 100 % en cada letra y sin confusiones U↔B. Con el dataset actual (casa 3) tau (P95) vale 0,556. En una prueba aproximada (dejar una letra fuera del entrenamiento) con tau P95 no se acepta ningún frame de la letra ausente en ninguna de las 5 letras (con P99 se aceptaría el 7,5 % de las I). La pareja más parecida es U↔I: distancia HOG normalizada ~0,72 entre ellas frente a 0,31-0,44 dentro de cada letra (el resto de parejas, ≥ 0,84). Subir tau a P97 con el modelo de casa 3 y probar en grabaciones de otras sesiones pasaba de 3 a 22 confusiones U↔I (casa 1), por eso se mantiene P95. **El modelo depende de la sesión:** el entrenado con el dataset del aula rechazó el 47 % de los frames de una grabación de casa (94 de 200, ninguno confundido). La falsa aceptación de la secuencia completa se mide en la fase 6.
 
 ### Demo en directo (fase 5)
 
@@ -134,16 +134,24 @@ python demo.py            # pulsar c o x antes de cada intento; q al terminar
 python metricas.py        # lee results/intentos.csv y results/fps.csv
 ```
 
-`demo.py` añade una fila a `results/intentos.csv` por intento (`fecha,tipo,resultado,segundos,secuencia`). `metricas.py` calcula: **FRR** = intentos con clave correcta que no dan `GRANTED` / intentos correctos; **FAR** = intentos con clave incorrecta que dan `GRANTED` / intentos incorrectos; tiempo medio, mínimo y máximo de los `GRANTED` correctos; y los FPS medios de `fps.csv`. Si hay 0 falsas aceptaciones con n ≥ 10 intentos, imprime también una cota superior (regla de tres). Protocolo: 20 intentos con CUBIL y 20 con otras secuencias, en casa, con la misma luz y fondo que el dataset de prueba (`register.py --out test_dia2.npz`).
+`demo.py` añade una fila a `results/intentos.csv` por intento (`fecha,tipo,resultado,segundos,secuencia`). `metricas.py` calcula: **FRR** = intentos con clave correcta que no dan `GRANTED` / intentos correctos; **FAR** = intentos con clave incorrecta que dan `GRANTED` / intentos incorrectos; tiempo medio, mínimo y máximo de los `GRANTED` correctos; y los FPS medios de `fps.csv`. Si hay 0 falsas aceptaciones con n ≥ 10 intentos, imprime también una cota superior (regla de tres). Protocolo realizado: 12 intentos con CUBIL y 12 con otras secuencias formadas con las 5 letras (10 distintas; UCBIL y CCBIL se repiten), alternando correctas e incorrectas para no activar el bloqueo, en casa, con el portátil hacia la cortina y la luz en la cara (las condiciones del dataset). Un intento extra sin tipo no cuenta. Datos en `security/results/fase6/`.
 
 | Métrica | Resultado |
 |---|---|
-| Evaluación offline, un bloque fuera (optimista) | 100 % global, 200 muestras |
-| Evaluación en otro sitio y otra luz (`test_dia2.npz`) | pendiente |
-| FRR (20 intentos correctos) | pendiente |
-| FAR (20 intentos incorrectos) | pendiente |
-| Tiempo medio de introducción | pendiente |
-| FPS medios | ~25 (limitado por la cámara; procesado 3-4 ms/frame) |
+| Evaluación offline, un bloque fuera (optimista) | 100 % global, 200 muestras (casa 3) |
+| Modelo del aula sobre una grabación de casa | 47 % de frames rechazados, 0 confundidos (dependencia de sesión) |
+| FRR | 0 / 12 = 0,0 % |
+| FAR | 0 / 12 = 0,0 % (cota superior al 95 % ~25 %, regla de tres) |
+| Tiempo medio de introducción | 8,3 s (mín 7,4, máx 10,0; n = 12) |
+| FPS medios | 25,0 (limitado por la cámara; procesado 2,4 ms/frame) |
+
+### Limitaciones
+
+- **Dependencia de la sesión:** el dataset hay que grabarlo con la luz, el fondo y la posición de cámara de uso. Con el modelo del aula sobre una grabación de casa se rechazó el 47 % de los frames, y entre dos grabaciones de casa cambió la postura de la I (el modelo de la primera rechazaba el 100 % de las I de la segunda).
+- **Fondo:** debe ser uniforme y sin sombras dentro de la ROI. Una zona más sombreada del fondo coincidía con la sombra de los dedos y la resta de fondo perdía un dedo (la U se leía como I). Si el color del fondo cae en el rango de piel (pared beige con luz amarilla) el filtro de piel tampoco separa.
+- **Pareja crítica U↔I:** con los dos dedos de la U pegados la máscara parece una I (con un dataset anterior, en directo la U dio 72 %, 50 % y 100 % en tres intentos); en el dataset la U se graba con hueco visible entre los dedos. Subir tau empeora esta confusión.
+- **Bloqueo de 30 s:** tras 3 denegaciones seguidas el sistema se bloquea; un usuario legítimo que falle tres veces espera 30 s. En las pruebas no se activó porque se alternaron intentos correctos e incorrectos.
+- **Muestra pequeña:** 12 + 12 intentos de una persona, con la mano derecha y manga larga. El FAR solo se prueba con secuencias de las 5 letras conocidas, que es lo que acepta el sistema. El tiempo medio depende del ritmo (~1 s por signo y ~1 s para retirar la mano).
 
 ### Prueba del decodificador (sin cámara)
 
@@ -200,8 +208,8 @@ Con `s` se guarda la imagen (solo si se detecta el tablero) en `calibration/imag
 | 0 | Propuesta | Hecha |
 | 1 | Base: cámara, FPS, calibración y undistort | Hecha (30 FPS con y sin corrección, RMS 0,114 px) |
 | 2 | Segmentación de la mano | Hecha (las 5 letras dan máscara limpia; capturas en `security/captures/seg_*`) |
-| 3 | Features y registro de plantillas | Hecha (`security/data/dataset.npz`: 200 muestras, 40 por letra, grabadas con la ROI a la izquierda de la imagen y la exposición de la demo) |
-| 4 | Clasificador k-NN | Hecha (HOG, k = 3, tau = P95 = 0,562; 100 % en evaluación offline optimista; `security/data/modelo.npz`) |
+| 3 | Features y registro de plantillas | Hecha (`security/data/dataset.npz`: 200 muestras, 40 por letra, casa 3: portátil hacia la cortina, luz en la cara, ROI a la izquierda y exposición de la demo; los anteriores se conservan como `dataset_aula.npz` y `dataset_casa1.npz`) |
+| 4 | Clasificador k-NN | Hecha (HOG, k = 3, tau = P95 = 0,556; 100 % en evaluación offline optimista; `security/data/modelo.npz`) |
 | 5 | Integración | Hecha (CUBIL desbloquea en directo y CUBLI se deniega; ~25 FPS, 3-4 ms de procesado por frame) |
-| 6 | Pruebas y métricas | Pendiente (código listo: `demo.py` registra los intentos y `metricas.py` calcula las cifras; falta grabar en casa) |
-| 7 | Documentación | En curso (README y plan al día hasta la fase 5; faltan resultados de la fase 6, figuras e informe) |
+| 6 | Pruebas y métricas | Hecha (12 intentos correctos y 12 incorrectos: FRR 0 %, FAR 0 %, 8,3 s de media, 25 FPS) |
+| 7 | Documentación | En curso (README y plan al día hasta la fase 6; faltan figuras, vídeo e informe) |
