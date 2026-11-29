@@ -68,14 +68,14 @@ Cámara → Undistort → ROI → YCrCb → Máscara (piel ∧ resta de fondo) �
 **Hecho cuando:** CUBIL desbloquea en directo y cualquier secuencia incorrecta se deniega.
 
 ### Fase 6 — Pruebas y métricas
-- 20 intentos con la clave correcta y 20 con claves incorrectas.
+- 12 intentos con la clave correcta y 12 con claves incorrectas (el plan inicial era 20 + 20; el protocolo realizado está en el [README](../README.md)).
 - Métricas: **FRR** (falso rechazo), **FAR** (falsa aceptación), tiempo medio de introducción de la clave y **FPS medios**.
 - Pruebas de robustez con otra luz y otro fondo; optimización si bajan los FPS.
 
 **Hecho cuando:** está la tabla de resultados para el informe.
 
 ### Fase 7 — Documentación
-- Figuras: diagrama de bloques, secuencia de transformaciones de la imagen y diagrama de estados.
+- Figuras (hechas, en [`docs/figuras/`](figuras/), se regeneran con `python docs/figuras/generar_figuras.py`): diagrama de bloques, secuencia de transformaciones de la imagen, diagrama de estados, los 5 signos y matriz de confusión.
 - Sección de resultados (matriz de confusión, FRR/FAR, FPS).
 - Sección del sistema de seguridad en el README.
 - Grabación del tramo de desbloqueo para el vídeo demo.
@@ -115,4 +115,4 @@ Cámara → Undistort → ROI → YCrCb → Máscara (piel ∧ resta de fondo) �
 
 ## Estado
 
-Fases 0 a 6 hechas. Pendiente: fase 7 (figuras, vídeo e informe). La marcha del proyecto está en la tabla de estado del [README](../README.md).
+Fases 0 a 6 hechas. Fase 7: figuras hechas; pendientes el vídeo y el informe. La marcha del proyecto está en la tabla de estado del [README](../README.md).
