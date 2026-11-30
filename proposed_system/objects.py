@@ -12,16 +12,18 @@ from ultralytics import ASSETS, YOLO
 ROAD_CLASSES = [0, 1, 2, 3, 5, 7]
 
 
-def choose_device():
-    if torch.cuda.is_available():
+def choose_device(requested):
+    if requested in ("auto", "cuda") and torch.cuda.is_available():
         return "cuda:0"
-    if torch.backends.mps.is_available():
+    if requested in ("auto", "mps") and torch.backends.mps.is_available():
         return "mps"
+    if requested not in ("auto", "cpu"):
+        print(f"{requested.upper()} is unavailable. Using CPU.", file=sys.stderr)
     return "cpu"
 
 
-def detect(frame, weights, confidence):
-    device = choose_device()
+def detect(frame, weights, confidence, requested_device):
+    device = choose_device(requested_device)
     model = YOLO(str(weights))
     options = {"classes": ROAD_CLASSES, "conf": confidence, "verbose": False}
     try:
@@ -49,6 +51,12 @@ def main():
     parser.add_argument("--frame", type=int, default=0)
     parser.add_argument("--output", type=Path, default=Path("detections.jpg"))
     parser.add_argument(
+        "--device",
+        choices=("auto", "cpu", "mps", "cuda"),
+        default="auto",
+        help="Choose a processor. The default prefers CUDA or Apple MPS before CPU.",
+    )
+    parser.add_argument(
         "--confidence",
         type=float,
         default=0.25,
@@ -70,7 +78,7 @@ def main():
         capture.release()
     if not ok:
         parser.error("Could not read that frame.")
-    result, device = detect(frame, args.weights, args.confidence)
+    result, device = detect(frame, args.weights, args.confidence, args.device)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     if not cv2.imwrite(str(args.output), result.plot()):
         parser.error("Could not save the labelled image.")
