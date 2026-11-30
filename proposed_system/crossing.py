@@ -27,6 +27,7 @@ class CrossingCounter:
         self.band = band
         self.previous = {}
         self.stable = {}
+        self.pending = {}
         self.totals = {"negative_to_positive": 0, "positive_to_negative": 0}
         self.next_id = 1
 
@@ -35,6 +36,37 @@ class CrossingCounter:
         x = point[0] - self.start[0]
         y = point[1] - self.start[1]
         return self.dx * y - self.dy * x, self.dx * x + self.dy * y
+
+    def observe_side(self, key, point):
+        """Confirm the new side on two consecutive frames outside the tolerance band."""
+        distance, along = self.coordinates(point)
+        if abs(distance) <= self.band:
+            self.pending.pop(key, None)
+            return
+
+        stable = self.stable.get(key)
+        if stable is not None and distance * stable[0] > 0:
+            self.stable[key] = (distance, along)
+            self.pending.pop(key, None)
+            return
+
+        first = self.pending.get(key)
+        if first is None or distance * first[0] <= 0:
+            self.pending[key] = (distance, along)
+            return
+
+        if stable is not None:
+            # Intersect the line at the first opposite-side observation. The second
+            # confirms the transition even if the walker has already passed an endpoint.
+            old_distance, old_along = stable
+            first_distance, first_along = first
+            fraction = old_distance / (old_distance - first_distance)
+            hit = old_along + fraction * (first_along - old_along)
+            if 0 <= hit <= self.length:
+                direction = "negative_to_positive" if distance > 0 else "positive_to_negative"
+                self.totals[direction] += 1
+        self.stable[key] = (distance, along)
+        self.pending.pop(key)
 
     def update(self, points):
         # Nearest pairs first. A silhouette can have only one match in this frame.
@@ -57,22 +89,10 @@ class CrossingCounter:
                 self.next_id += 1
             key = assigned[i]
             current[key] = point
-            distance, along = self.coordinates(point)
-            if abs(distance) <= self.band:
-                continue
-            if key in self.stable:
-                old_distance, old_along = self.stable[key]
-                if old_distance * distance < 0:
-                    fraction = old_distance / (old_distance - distance)
-                    hit = old_along + fraction * (along - old_along)
-                    if 0 <= hit <= self.length:
-                        direction = (
-                            "negative_to_positive" if distance > 0 else "positive_to_negative"
-                        )
-                        self.totals[direction] += 1
-            self.stable[key] = (distance, along)
+            self.observe_side(key, point)
         self.previous = current
         self.stable = {key: value for key, value in self.stable.items() if key in current}
+        self.pending = {key: value for key, value in self.pending.items() if key in current}
 
 
 def count_video(video, background_path, line, show=True):
