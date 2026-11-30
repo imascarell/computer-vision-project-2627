@@ -8,6 +8,8 @@
 #   1) quita la mano de la ROI y pulsa b       -> fondo de referencia
 #   2) palma sobre el cuadrado cian y pulsa p  -> color de tu piel
 #   3) haz los 5 signos de la clave (C U B I L)
+#   Puno cerrado (A): borra el ultimo signo confirmado (no es de la clave; con la secuencia
+#   vacia no hace nada; despues hay que retirar la mano). No se puede borrar tras el veredicto.
 #
 # Teclas:
 #   b, p     fondo y piel (como en segmentation.py)
@@ -40,12 +42,12 @@ from features import extract
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODEL_FILE = os.path.join(HERE, "data", "modelo.npz")
-LETTERS = ["C", "U", "B", "I", "L"]
+LETTERS = ["C", "U", "B", "I", "L", "A"]      # A = puno (borrar)
 NOTE_TIME = 3.0            # segundos que se ve un aviso en pantalla
 N_FPS = 30                 # frames para los FPS en pantalla
 LOG_FILE = os.path.join(HERE, "results", "intentos.csv")      # un intento por fila (fase 6)
 FPS_FILE = os.path.join(HERE, "results", "fps.csv")           # FPS medios de cada ejecucion
-LOG_HEADER = "fecha,tipo,resultado,segundos,secuencia"
+LOG_HEADER = "fecha,tipo,resultado,segundos,secuencia,borrados"   # borrados = punos que borraron un signo
 FPS_HEADER = "fecha,fps_medios,ms_por_frame"
 END_EVENTS = ("GRANTED", "DENIED", "LOCKED", "TIMEOUT")        # eventos que cierran un intento
 
@@ -66,7 +68,7 @@ def append_row(path, header, line):
 # ---------------------------------------------------------------- por frame
 def classify_mask(mask, clf):
     """Mascara 64x64 -> (etiqueta, distancia).
-    None = no hay mano | "?" = mano no reconocida | "C","U","B","I","L" = signo."""
+    None = no hay mano | "?" = mano no reconocida | "C","U","B","I","L" = signo | "A" = puno."""
     if mask is None:
         return None, 0.0
     feats = extract(mask)
@@ -133,6 +135,7 @@ class Session:
         self.kind = ""             # "correcta" / "incorrecta": lo que se intenta en esta prueba
         self.counts = {"correcta": 0, "incorrecta": 0}
         self.t_start = None        # instante en que aparece la mano al empezar un intento
+        self.erased = 0            # signos borrados con el puno en el intento actual
 
     def say(self, text, now):
         self.note = text
@@ -144,6 +147,8 @@ class Session:
             self.t_start = now
         before = "".join(self.dec.entered)          # el TIMEOUT borra los signos al devolverse
         event = self.dec.update(label, now)
+        if event == "ERASE":
+            self.erased += 1
         if event in END_EVENTS:
             seq = before if event == "TIMEOUT" else "".join(self.dec.entered)
             self.log_attempt(event, seq, now)
@@ -157,10 +162,12 @@ class Session:
         if kind in self.counts:
             self.counts[kind] += 1
         if self.log_file:
-            line = "%s,%s,%s,%.2f,%s" % (time.strftime("%Y-%m-%d %H:%M:%S"), kind, event, secs, seq)
+            line = "%s,%s,%s,%.2f,%s,%d" % (time.strftime("%Y-%m-%d %H:%M:%S"), kind, event, secs, seq,
+                                            self.erased)
             append_row(self.log_file, LOG_HEADER, line)
         self.say("Intento (%s): %s %s %.1fs" % (kind, event, seq, secs), now)
         self.t_start = None
+        self.erased = 0
 
     def handle_key(self, key, now):
         """Procesa una tecla (codigo de waitKey). Devuelve True si hay que salir."""
@@ -174,6 +181,7 @@ class Session:
                 self.dec.message = ""
                 self.dec.reset_sequence(now)
                 self.t_start = None
+                self.erased = 0
         elif key == ord("c"):
             self.kind = "correcta"
             self.say("Prueba: clave CORRECTA", now)
@@ -213,7 +221,19 @@ def draw_view(frame, sess, now, fps, roi, label, dist, hint):
 
 
 # ---------------------------------------------------------------- programa principal
+def log_format_ok(path):
+    """False si results/intentos.csv ya existe con otra cabecera (p. ej. la de la version 1)."""
+    if not os.path.exists(path):
+        return True
+    with open(path) as f:
+        return f.readline().strip() == LOG_HEADER
+
+
 def main():
+    if not log_format_ok(LOG_FILE):
+        print("ERROR: %s ya existe con otro formato (sin la columna borrados)." % LOG_FILE)
+        print("Renombralo o muevelo (p. ej. a intentos_v1.csv) y vuelve a ejecutar.")
+        return
     clf = Classifier.load(MODEL_FILE)
     sess = Session(clf, LOG_FILE)
     size, map1, map2 = load_maps()

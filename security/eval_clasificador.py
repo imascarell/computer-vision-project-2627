@@ -9,8 +9,13 @@
 #   - Si varias configuraciones quedan a menos de 1 punto de la mejor, se elige la mas simple.
 #   - z-score, escalas y tau se calculan siempre solo con el entrenamiento de cada vuelta.
 #
+# Funciona con 5 clases (C U B I L) o con 6 (anade el puno A, que borra el ultimo signo):
+# las letras se toman de lo que haya en el dataset. Con A se anaden las separaciones puno/B y
+# puno/resto.
+#
 # Uso:  python eval_clasificador.py             (solo imprime, no escribe nada)
 #       python eval_clasificador.py --guardar   (ademas guarda results/matriz_confusion_fase4.csv)
+#       python eval_clasificador.py --dataset otro.npz   (fichero de data/ distinto, p. ej. para pruebas)
 
 import os
 import sys
@@ -19,7 +24,7 @@ import numpy as np
 from classifier import Classifier
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-LETRAS = ["C", "U", "B", "I", "L"]
+TODAS = ["C", "U", "B", "I", "L", "A"]      # A = puno (borrar); solo cuenta si esta en el dataset
 PCTS = [90, 95, 99]                 # percentiles de tau que se comparan
 MARGEN = 0.01                       # empate: a menos de 1 punto de la mejor
 # de mas simple a mas compleja (a igualdad se elige la primera)
@@ -63,8 +68,14 @@ def elegir(d, idx):
 
 
 def main():
-    d = np.load(os.path.join(HERE, "data", "dataset.npz"))
+    nombre_ds = "dataset.npz"
+    if "--dataset" in sys.argv:
+        nombre_ds = sys.argv[sys.argv.index("--dataset") + 1]
+    d = np.load(os.path.join(HERE, "data", nombre_ds))
     y, bloque = d["labels"], d["bloque"]
+    LETRAS = [l for l in TODAS if l in set(y)]
+    n = len(LETRAS)
+    print("Dataset: %s | %d muestras | clases: %s" % (nombre_ds, len(y), " ".join(LETRAS)))
     todos = np.arange(len(y))
 
     # ---------------------------------------------------------- evaluacion anidada
@@ -90,7 +101,7 @@ def main():
     print("   Por bloque: " + "  ".join("%d: %.0f %%" % (b, 100 * ok[bloque == b].mean())
                                         for b in np.unique(bloque)))
 
-    cm = np.zeros((5, 5), int)                      # filas = letra real, columnas = predicha
+    cm = np.zeros((n, n), int)                      # filas = letra real, columnas = predicha
     for real, pr in zip(y, pred):
         cm[LETRAS.index(real), LETRAS.index(pr)] += 1
     print("\n== 3. Matriz de confusion (filas = real, columnas = predicha) ==")
@@ -103,6 +114,17 @@ def main():
               "   %5.1f %%  %5.1f %%%s" % (100 * recall, 100 * prec, marca))
     u, b = LETRAS.index("U"), LETRAS.index("B")
     print("   Confusiones U<->B: U tomada por B = %d, B tomada por U = %d" % (cm[u, b], cm[b, u]))
+    if "A" in LETRAS:
+        a = LETRAS.index("A")
+        print("   Puno A <-> B: A tomada por B = %d, B tomada por A = %d" % (cm[a, b], cm[b, a]))
+        otras = [i for i in range(n) if i != a]
+        a_otra = sum(cm[a, j] for j in otras)
+        otra_a = sum(cm[i, a] for i in otras)
+        print("   Puno A <-> resto: A tomada por otra letra = %d de %d | otra letra tomada por A = %d de %d"
+              % (a_otra, cm[a].sum(), otra_a, sum(cm[i].sum() for i in otras)))
+        print("   (importante: una letra de la clave tomada por A BORRARIA el signo anterior sin querer)")
+        for i in otras:
+            print("      %s tomada por A: %d" % (LETRAS[i], cm[i, a]))
 
     print("\n== 4. Rechazo con distintos tau (sobre letras VALIDAS; menos rechazadas = mejor) ==")
     print("   percentil | rechazadas | aceptadas y bien | aceptadas y mal")

@@ -1,4 +1,4 @@
-# register.py - Registro del dataset de letras C, U, B, I, L (Fase 3)
+# register.py - Registro del dataset de letras C, U, B, I, L y del puno A (Fase 3)
 #
 # Graba 40 frames por letra (4 bloques de 10: centrada, mas/menos antebrazo, giro a un
 # lado, giro al otro). Mover la mano sin girarla no cambia la mascara 64x64 (el recorte
@@ -7,16 +7,18 @@
 #
 # Uso:  python register.py                 graba en data/dataset.npz (si existe, continua)
 #       python register.py --out test_x.npz   otro fichero (p. ej. grabacion de otro dia / luz)
+#       python register.py --out dataset_puno.npz   solo el puno (tecla 6), para unirlo despues
+#       python register.py --out test_dia2.npz      continua ese fichero (misma ROI y exposicion)
 #       python register.py --resumen       sin camara: tabla de features y montaje del fichero
 #       python register.py --recalcular    sin camara: recalcula las features desde las mascaras guardadas
 #
 # Orden al arrancar (la pantalla indica siempre el siguiente paso):
 #   1) quita la mano de la ROI y pulsa b       -> fondo de referencia
 #   2) palma sobre el cuadrado cian y pulsa p  -> color de tu piel
-#   3) elige letra con 1 C | 2 U | 3 B | 4 I | 5 L  y pulsa ESPACIO para grabar
+#   3) elige letra con 1 C | 2 U | 3 B | 4 I | 5 L | 6 A (puno)  y pulsa ESPACIO para grabar
 #
 # Teclas: b, p     fondo y piel (como en segmentation.py)
-#         1-5      elige la letra (C U B I L)
+#         1-6      elige la letra (C U B I L y el puno cerrado A, que borra el ultimo signo)
 #         ESPACIO  empieza / pausa la grabacion de esa letra
 #         x        borra los frames de la letra elegida (para regrabarla)
 #         t / g    umbral de la resta de fondo +/-   (solo sin grabar)
@@ -34,8 +36,8 @@ from cam import open_camera, driver_state
 from camera import load_maps
 from features import extract, GEO_NAMES
 
-LETTERS = ["C", "U", "B", "I", "L"]
-LETTER_KEYS = {ord("1"): 0, ord("2"): 1, ord("3"): 2, ord("4"): 3, ord("5"): 4}
+LETTERS = ["C", "U", "B", "I", "L", "A"]      # A = puno cerrado (borrar); no es de la clave
+LETTER_KEYS = {ord("1"): 0, ord("2"): 1, ord("3"): 2, ord("4"): 3, ord("5"): 4, ord("6"): 5}
 N_PER_LETTER = 40
 BLOCK_SIZE = 10
 BLOCKS = ["centrada",
@@ -44,7 +46,7 @@ BLOCKS = ["centrada",
           "girada ~15 grados hacia la derecha de la pantalla"]
 
 # lado de la ROI por el que entra el antebrazo (el unico donde la mano puede tocar el borde)
-ENTRY = {"C": "abajo", "U": "abajo", "B": "abajo", "I": "abajo", "L": "abajo"}
+ENTRY = {"C": "abajo", "U": "abajo", "B": "abajo", "I": "abajo", "L": "abajo", "A": "abajo"}
 
 EXPOSURE = -4              # la misma que se uso en segmentation.py
 MARGIN = 2                 # px: tocar el borde = estar a <= MARGIN px de el
@@ -114,11 +116,14 @@ def count(rows, letter):
 # ------------------------------------------------------------ resumen y montaje
 
 def make_montage(rows):
-    """Una fila de 2x20 mascaras por letra, para revisar el dataset de un vistazo."""
+    """Una fila de 2x20 mascaras por letra, para revisar el dataset de un vistazo.
+    Solo salen las letras que tienen datos en el fichero."""
     side, cols = seg.OUT, 20
     blocks = []
     for letter in LETTERS:
         masks = [r["mask"] for r in rows if r["label"] == letter]
+        if not masks:
+            continue
         canvas = np.zeros((2 * side, cols * side), np.uint8)
         for i, m in enumerate(masks[:2 * cols]):
             canvas[(i // cols) * side:(i // cols + 1) * side, (i % cols) * side:(i % cols + 1) * side] = m
@@ -281,7 +286,7 @@ def main():
         elif wall_in_skin:
             reason = "el fondo cae en el rango de piel (mas luz, o f)"
         elif letter is None:
-            reason = "elige letra con 1-5"
+            reason = "elige letra con 1-6"
         elif not recording:
             reason = "pausado: ESPACIO para grabar"
         elif info is None:
@@ -334,7 +339,7 @@ def main():
         elif skin_center is None:
             hint = "PASO 2: palma sobre el cuadrado cian y pulsa p"
         elif letter is None:
-            hint = "PASO 3: elige letra con 1 C | 2 U | 3 B | 4 I | 5 L"
+            hint = "PASO 3: elige letra con 1 C | 2 U | 3 B | 4 I | 5 L | 6 A (puno)"
         else:
             hint = "%s (entra por %s) | bloque %d/4: %s" % (letter, ENTRY[letter], block + 1, BLOCKS[block])
         seg.put(view, hint, 50, (0, 220, 255), 0.5)
@@ -369,7 +374,7 @@ def main():
             msg = ""
         elif key == ord(" "):
             if current is None:
-                print("Elige primero la letra con 1-5")
+                print("Elige primero la letra con 1-6")
             elif bg is None or skin_center is None:
                 print("Faltan el fondo (b) y la piel (p)")
             elif count(rows, LETTERS[current]) >= N_PER_LETTER:

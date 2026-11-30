@@ -2,6 +2,7 @@
 #
 # Recibe, frame a frame, la etiqueta que da el clasificador:
 #   "C", "U", "B", "I", "L"  -> signo reconocido
+#   "A" (puno cerrado)       -> borra el ultimo signo confirmado (no forma parte de la clave)
 #   "?"                      -> hay mano pero no es ninguno de los 5 signos
 #   None                     -> no hay mano en la ROI
 #
@@ -13,6 +14,7 @@ import cv2
 
 # ------------------------------------------------------------------ parametros
 KEY = ["C", "U", "B", "I", "L"]   # clave correcta
+ERASE = "A"            # puno cerrado: borra el ultimo signo confirmado (nunca entra en la clave)
 WINDOW = 15            # frames que se miran para confirmar un signo (~0.5 s a 30 FPS)
 RATIO = 0.8            # el signo debe aparecer en al menos el 80 % de esos frames
 NEUTRAL_FRAMES = 10    # frames sin mano necesarios antes del siguiente signo
@@ -34,16 +36,21 @@ class SequenceDecoder:
     def reset_sequence(self, now):
         """Olvida lo introducido (tecla 'r' o timeout). No cambia la clave."""
         self.entered = []          # signos confirmados hasta ahora (S0..S5)
-        self.error = False         # True si algun signo no coincide con la clave
         self.last_sign_time = now
         self.sign_state = "WAIT_HAND"
         self.window = []           # ultimas etiquetas mientras se detecta un signo
         self.no_hand = 0           # frames seguidos sin mano
 
+    @property
+    def error(self):
+        """True si lo introducido no coincide con el prefijo de la clave. Se recalcula cada
+        vez (no se arrastra), asi que al borrar un signo erroneo el intento vuelve a ser valido."""
+        return self.entered != KEY[:len(self.entered)]
+
     # -------------------------------------------------------------- por frame
     def update(self, label, now):
-        """Procesa un frame. Devuelve el signo confirmado, "GRANTED", "DENIED",
-        "LOCKED", "TIMEOUT" o None si no pasa nada."""
+        """Procesa un frame. Devuelve el signo confirmado, "ERASE" (se ha borrado un signo),
+        "GRANTED", "DENIED", "LOCKED", "TIMEOUT" o None si no pasa nada."""
 
         # 1) Estados de la clave que no leen signos
         if self.key_state == "GRANTED":
@@ -76,11 +83,20 @@ class SequenceDecoder:
             return None
 
         # 4) Nivel clave: se ha confirmado un signo
-        position = len(self.entered)          # posicion que ocupa este signo (0..4)
+        if sign == ERASE:
+            # puno: borra el ultimo signo. Con la secuencia vacia no hace nada (ni es fallo).
+            # El decodificador de signo ya espera a que se retire la mano (WAIT_NEUTRAL).
+            if len(self.entered) == 0:
+                return None
+            self.entered.pop()
+            self.last_sign_time = now         # el timeout se reinicia
+            self.message = "signo borrado"
+            return "ERASE"
+
         self.entered.append(sign)
         self.last_sign_time = now
-        if sign != KEY[position]:
-            self.error = True                 # no se avisa todavia: se decide al final
+        self.message = ""
+        # el error no se avisa: se recalcula con self.error y se decide al final
 
         if len(self.entered) < len(KEY):
             return sign

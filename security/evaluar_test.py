@@ -14,7 +14,7 @@ import numpy as np
 from classifier import Classifier, UNKNOWN
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-LETRAS = ["C", "U", "B", "I", "L"]
+TODAS = ["C", "U", "B", "I", "L", "A"]      # A = puno (borrar); solo cuenta si esta en el modelo
 BLOQUES = ["centrada", "antebrazo", "giro izq", "giro der"]
 PCTS = [90, 95, 99]
 
@@ -40,6 +40,12 @@ def main():
               % (t["roi"], t["exposure"], train["roi"], train["exposure"]))
 
     y = np.array([str(v) for v in t["labels"]])
+    # clases: las del modelo (el test no puede traer una letra que el modelo no conoce)
+    LETRAS = [l for l in TODAS if l in set(c.y) or l in set(y)]
+    falta = sorted(set(y) - set(str(v) for v in c.y))
+    if falta:
+        print("AVISO: el fichero tiene letras que el modelo NO conoce (%s): saldran como rechazadas o confundidas"
+              % ", ".join(falta))
     bloque = t["bloque"]
     pred, dist = c.predict(t["hu"], t["geo"], t["hog"])               # con rechazo
     pred_sin, _ = c.predict(t["hu"], t["geo"], t["hog"], reject=False)  # letra mas votada

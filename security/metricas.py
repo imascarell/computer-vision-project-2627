@@ -4,6 +4,9 @@
 #   FRR = % de intentos con la clave CORRECTA que no dieron GRANTED (falso rechazo)
 #   FAR = % de intentos con clave INCORRECTA que dieron GRANTED (falsa aceptacion)
 #   Tiempo = segundos desde que aparece la mano hasta GRANTED (solo intentos correctos aceptados)
+#   Con borrado (puno): la columna "borrados" cuenta los signos borrados en cada intento; los
+#   intentos de correccion (borrados > 0) se resumen aparte. Los CSV antiguos (sin esa columna,
+#   version 1 sin puno) se leen igual: se toman como 0 borrados.
 #
 # Uso:  python metricas.py                 (usa results/intentos.csv)
 #       python metricas.py otro.csv        (otro fichero de intentos)
@@ -42,6 +45,10 @@ def main():
     print("Intentos: %d con clave correcta | %d con clave incorrecta | %d sin tipo (no cuentan)"
           % (len(good), len(bad), free))
 
+    def borrados(r):
+        v = r.get("borrados")
+        return int(v) if v not in (None, "") else 0
+
     # FRR
     if good:
         accepted = [r for r in good if r["resultado"] == "GRANTED"]
@@ -53,6 +60,17 @@ def main():
             t = [float(r["segundos"]) for r in accepted]
             print("Tiempo medio de introduccion: %.1f s (min %.1f, max %.1f, n = %d)"
                   % (sum(t) / len(t), min(t), max(t), len(t)))
+
+        # intentos de correccion: el usuario se equivoca y borra con el puno
+        corr = [r for r in good if borrados(r) > 0]
+        if corr:
+            limpios = [r for r in good if borrados(r) == 0]
+            ok_c = sum(1 for r in corr if r["resultado"] == "GRANTED")
+            ok_l = sum(1 for r in limpios if r["resultado"] == "GRANTED")
+            print("   sin borrado:        %d intentos, GRANTED %d (FRR %.1f %%)"
+                  % (len(limpios), ok_l, percent(len(limpios) - ok_l, len(limpios))))
+            print("   con correccion:     %d intentos, GRANTED %d (funcionan %.1f %%)"
+                  % (len(corr), ok_c, percent(ok_c, len(corr))))
 
     # FAR
     if bad:

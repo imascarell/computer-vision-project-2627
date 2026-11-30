@@ -3,6 +3,9 @@
 # Alimenta la misma logica que demo.py (clasificador + decoder + teclas)
 # con mascaras del dataset, y el bucle completo de demo.py con una camara simulada.
 # Los datos son los de entrenamiento: esto valida la LOGICA, no la precision (eso es la Fase 6).
+# Puno (A): si dataset.npz y modelo.npz ya lo incluyen, se usan; si no, se genera un puno
+# SINTETICO y se entrena en memoria un modelo de 6 clases (no toca ningun fichero). Asi la logica
+# del borrado se prueba aunque aun no se haya grabado el puno real.
 #
 # Uso:  python demo_offline.py
 
@@ -16,7 +19,7 @@ import decoder
 import demo
 import segmentation as seg
 from classifier import Classifier
-from features import DEFAULT_CAPTURES
+from features import DEFAULT_CAPTURES, extract
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FPS = 30
@@ -29,11 +32,45 @@ MASKS = {l: data["masks"][data["labels"] == l] for l in demo.LETTERS}
 CIRCLE = np.zeros((64, 64), np.uint8)
 cv2.circle(CIRCLE, (32, 32), 22, 255, -1)          # forma que el clasificador rechaza ("?")
 clf = Classifier.load(demo.MODEL_FILE)
+TAU0 = clf.tau
+SYNTH_FIST = False
+
+
+def synth_fist(n=40):
+    """Puno sintetico: bola + antebrazo por abajo, con giros y tamanos distintos (solo pruebas)."""
+    r = np.random.RandomState(1)
+    out = []
+    for i in range(n):
+        m = np.zeros((64, 64), np.uint8)
+        cx, cy = 32 + r.uniform(-2, 2), 24 + r.uniform(-2, 2)
+        ax, ay = r.uniform(15, 19), r.uniform(12, 16)
+        cv2.ellipse(m, (int(cx), int(cy)), (int(ax), int(ay)), r.uniform(-20, 20), 0, 360, 255, -1)
+        w = r.uniform(8, 11)
+        pts = np.array([[cx - w, cy + 5], [cx + w, cy + 5], [cx + w * .8, 64], [cx - w * .8, 64]], np.int32)
+        cv2.fillPoly(m, [pts], 255)
+        rot = cv2.getRotationMatrix2D((32, 32), r.uniform(-8, 8), 1.0)
+        out.append((cv2.warpAffine(m, rot, (64, 64)) > 127).astype(np.uint8) * 255)
+    return np.array(out)
+
+
+if "A" not in set(str(v) for v in clf.y):
+    SYNTH_FIST = True
+    fists = synth_fist() if len(MASKS["A"]) == 0 else MASKS["A"]
+    MASKS["A"] = fists
+    feats = [extract(m) for m in fists]
+    hu = np.vstack([data["hu"], np.array([f[0] for f in feats])])
+    geo = np.vstack([data["geo"], np.array([f[1] for f in feats])])
+    hog = np.vstack([data["hog"], np.array([f[2] for f in feats])])
+    y = np.concatenate([data["labels"], np.array(["A"] * len(fists))])
+    bl = np.concatenate([data["bloque"], np.arange(len(fists)) // 10 % 4])
+    clf = Classifier(feats="hog", k=3, pct=95).fit(hu, geo, hog, y, bl)
+    TAU0 = clf.tau
+    print("(aviso) modelo.npz aun no tiene el puno: se usa un puno SINTETICO y un modelo en memoria")
 
 
 def reset_params():
     decoder.WINDOW, decoder.RATIO, decoder.NEUTRAL_FRAMES, decoder.TIMEOUT = DEFAULTS
-    clf.tau = float(np.load(demo.MODEL_FILE)["tau"])
+    clf.tau = TAU0
 
 
 def new_session():
@@ -139,7 +176,7 @@ print("7) la tecla n no cambia la clave; solo CUBIL concede")
 
 # 8) ajuste de parametros en vivo (con limites)
 s = new_session()
-tau0 = float(np.load(demo.MODEL_FILE)["tau"])
+tau0 = TAU0
 for k in "2" * 3 + "4" * 2 + "6" + "8" + "0":
     s.handle_key(ord(k), t)
 assert decoder.WINDOW == 18 and decoder.RATIO == 0.9 and decoder.NEUTRAL_FRAMES == 11
@@ -311,6 +348,95 @@ assert s.counts == {"correcta": 2, "incorrecta": 2}
 out = subprocess.run([sys.executable, os.path.join(HERE, "metricas.py"), tmp], capture_output=True, text=True).stdout
 assert "FRR = 1 / 2 = 50.0 %" in out and "FAR = 0 / 2 = 0.0 %" in out, out
 print("12) registro de intentos y metricas OK (4 intentos: GRANTED, DENIED, DENIED, TIMEOUT)")
+print(out)
+reset_params()
+
+# ------------------------------------------------------------------ puno = borrar (A)
+# 13) el puno se reconoce como A y ninguna letra de la clave se confunde con el
+reset_params()
+lab_a = [demo.classify_mask(m, clf)[0] for m in MASKS["A"]]
+assert all(l == "A" for l in lab_a), lab_a
+bad_a = [(l, demo.classify_mask(m, clf)[0]) for l in "CUBIL" for m in MASKS[l]
+         if demo.classify_mask(m, clf)[0] == "A"]
+assert bad_a == [], bad_a
+print("13) los %d punos se leen como A y ninguna de las 200 mascaras de CUBIL se lee como A%s"
+      % (len(MASKS["A"]), " (puno SINTETICO)" if SYNTH_FIST else ""))
+
+# 14) CUBIL con un borrado a mitad: GRANTED, se registra 1 borrado
+tmp = os.path.join(tempfile.mkdtemp(), "intentos.csv")
+s = demo.Session(clf, tmp)
+s.handle_key(ord("c"), t)
+ev, t = feed(s, "CUAUBIL", t)
+assert ev.count("ERASE") == 1 and ev[-1] == "GRANTED", ev
+assert s.dec.message == "ACCESO CONCEDIDO"
+row = open(tmp).read().strip().split("\n")
+assert row[0] == demo.LOG_HEADER and row[1].split(",")[2:6:1][0] == "GRANTED" and row[1].split(",")[-1] == "1", row
+print("14) CUBIL con un puno a mitad: GRANTED y el CSV anota borrados = 1")
+
+# 15) equivocarse y borrar: C U L -> puno -> B I L concede (el error se recalcula)
+s = demo.Session(clf, tmp)
+s.handle_key(ord("c"), t)
+ev, t = feed(s, "CUL", t)
+assert s.dec.error is True
+ev, t = feed(s, "A", t)
+assert ev == ["ERASE"] and s.dec.error is False and s.dec.message == "signo borrado"
+frame = np.zeros((480, 640, 3), np.uint8)
+demo.draw_view(frame, s, t, 30.0, seg.ROI, "A", 0.3, "")           # el overlay no falla y baja un punto
+ev, t = feed(s, "BIL", t)
+assert ev[-1] == "GRANTED"
+print("15) C U L, puno, B I L: GRANTED (el error se recalcula al borrar)")
+
+# 16) error sin borrar -> DENIED; puno con la secuencia vacia no hace nada ni suma fallos
+s = new_session()
+ev, t = feed(s, "AAA", t)
+assert ev == [] and s.dec.fails == 0 and s.erased == 0 and s.dec.entered == []
+ev, t = feed(s, "CULIB", t)
+assert ev[-1] == "DENIED" and s.dec.fails == 1
+print("16) puno con la secuencia vacia: nada y sin fallos; CULIB sin corregir: DENIED")
+
+# 17) timeout tras borrar a traves de Session (se reinicia con el puno)
+s = new_session()
+ev, t = feed(s, "CU", t)
+t += 3.0
+s.process(None, t)
+ev, t = feed(s, "A", t)
+t_erase = s.dec.last_sign_time
+assert s.dec.entered == ["C"]
+assert s.process(None, t_erase + 4.0) is None and s.dec.entered == ["C"]
+assert s.process(None, t_erase + 5.2) == "TIMEOUT"
+print("17) el timeout de 5 s se reinicia con el puno")
+
+# 18) tras el veredicto el puno no borra (GRANTED y DENIED)
+s = new_session()
+ev, t = feed(s, "CUBIL", t)
+ev, t = feed(s, "A", t)
+assert s.dec.key_state == "GRANTED" and s.dec.entered == list("CUBIL") and s.erased == 0
+s = new_session()
+ev, t = feed(s, "CUBLI", t)
+ev, t = feed(s, "A", t, hold=20, gap=0)
+assert s.dec.key_state == "DENIED" and s.erased == 0
+print("18) tras GRANTED o DENIED el puno no hace nada")
+
+# 19) registro: tipo + borrados, metricas con intentos de correccion, y formato antiguo detectado
+tmp = os.path.join(tempfile.mkdtemp(), "intentos.csv")
+reset_params()
+s = demo.Session(clf, tmp)
+s.handle_key(ord("c"), t)
+ev, t = feed(s, "CUBIL", t)                                    # correcta sin borrado
+for q in ("CULABIL", "CULALABIL"):                             # 1 borrado y 2 borrados
+    s.handle_key(ord("r"), t)
+    ev, t = feed(s, q, t)
+    assert ev[-1] == "GRANTED", (q, ev)
+rows = open(tmp).read().strip().split("\n")
+cols = [r.split(",") for r in rows[1:]]
+assert [c[-1] for c in cols] == ["0", "1", "2"] and all(c[2] == "GRANTED" for c in cols), cols
+out = subprocess.run([sys.executable, os.path.join(HERE, "metricas.py"), tmp], capture_output=True, text=True).stdout
+assert "con correccion:     2 intentos, GRANTED 2" in out and "sin borrado:        1 intentos" in out, out
+old = os.path.join(tempfile.mkdtemp(), "intentos.csv")
+open(old, "w").write("fecha,tipo,resultado,segundos,secuencia\n")
+assert demo.log_format_ok(old) is False and demo.log_format_ok(tmp) is True
+assert demo.log_format_ok(os.path.join(tempfile.mkdtemp(), "nuevo.csv")) is True
+print("19) CSV con columna borrados, metricas separa los intentos de correccion y se detecta el CSV antiguo")
 print(out)
 reset_params()
 
