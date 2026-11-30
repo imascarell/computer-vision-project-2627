@@ -6,8 +6,10 @@ import math
 import cv2
 import numpy as np
 
+DEFAULT_THRESHOLD = 30
 
-def foreground_mask(frame, background, threshold=30):
+
+def foreground_mask(frame, background, threshold=DEFAULT_THRESHOLD):
     """White pixels mark visible changes after isolated noise is removed."""
     if frame.shape != background.shape:
         raise ValueError("Frame and background must have the same size.")
@@ -19,7 +21,7 @@ def foreground_mask(frame, background, threshold=30):
     return cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel)
 
 
-def show_changes(video, background_path, output=None):
+def show_changes(video, background_path, output=None, *, threshold=DEFAULT_THRESHOLD):
     reference = cv2.imread(str(background_path))
     if reference is None:
         raise ValueError(f"Cannot read {background_path}.")
@@ -40,7 +42,7 @@ def show_changes(video, background_path, output=None):
             if not writer.isOpened():
                 raise ValueError(f"Cannot open {output} for writing.")
         while ok:
-            mask = foreground_mask(frame, reference)
+            mask = foreground_mask(frame, reference, threshold)
             if writer is not None:
                 writer.write(mask)
             else:
@@ -61,9 +63,17 @@ def main():
     parser.add_argument("video")
     parser.add_argument("--background", required=True)
     parser.add_argument("--output", help="Save an MJPEG .avi mask video without opening a window.")
+    parser.add_argument(
+        "--threshold",
+        type=int,
+        default=DEFAULT_THRESHOLD,
+        help="Pixel difference cutoff for motion (0-255, default: %(default)s).",
+    )
     args = parser.parse_args()
+    if not 0 <= args.threshold <= 255:
+        parser.error("--threshold must be between 0 and 255.")
     try:
-        show_changes(args.video, args.background, args.output)
+        show_changes(args.video, args.background, args.output, threshold=args.threshold)
     except (ValueError, cv2.error) as error:
         parser.exit(1, f"{error}\n")
 
