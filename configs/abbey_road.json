@@ -1,0 +1,41 @@
+{
+  "scene": "Abbey Road, London (EarthCam)",
+  "size": [1920, 1080],
+  "live_method": "hybrid",
+  "background": {
+    "profile": "daylight",
+    "source": "https://www.earthcam.com/world/england/london/abbeyroad/?cam=abbeyroad_uk",
+    "framing": "Elevated view with a dark pole on the left and a white wall on the right. The counting line follows the middle row of zigzag markings through the zebra crossing towards the left edge. Check these landmarks if the camera moves.",
+    "sample_seconds": 2,
+    "regions": [],
+    "live": {
+      "seconds": 180,
+      "sample_seconds": 2,
+      "regions": [
+        {"name":"roadway", "polygon":[[0,617],[695,407],[790,350],[834,291],[873,249],[1540,197],[1330,444],[1184,563],[1040,708],[874,831],[743,925],[646,1079],[0,1079]]},
+        {"name":"left_sidewalk", "polygon":[[0,365],[460,254],[798,188],[873,249],[834,291],[790,350],[695,407],[0,617]]},
+        {"name":"right_sidewalk", "polygon":[[1540,197],[1625,254],[1750,535],[1578,847],[1578,1079],[646,1079],[743,925],[874,831],[1040,708],[1184,563],[1330,444]]}
+      ]
+    }
+  },
+  "roi": [[0,365], [460,254], [798,188], [1540,178], [1625,254], [1750,535], [1578,847], [1578,1079], [0,1079]],
+  "exclude": [
+    [[236,260], [304,260], [327,640], [342,662], [348,1079], [263,1079], [249,667], [248,615]]
+  ],
+  "static_regions": [
+    [[7, 4], [216, 4], [216, 164], [7, 164]],
+    [[1647, 626], [1795, 626], [1795, 756], [1647, 756]],
+    [[1630, 779], [1904, 805], [1904, 1038], [1620, 1004]]
+  ],
+  "lines": [
+    {"name":"lane_divider", "points":[[1280,292], [8,872]], "hysteresis_px":12,
+     "directions":["right_to_left", "left_to_right"]}
+  ],
+  "zones": [
+    {"name":"left_sidewalk", "role":"sidewalk", "points":[[0,365],[460,254],[798,188],[873,249],[834,291],[790,350],[695,407],[0,617]]},
+    {"name":"roadway", "role":"crossing", "points":[[0,617],[695,407],[790,350],[834,291],[873,249],[1540,197],[1330,444],[1184,563],[1040,708],[874,831],[743,925],[646,1079],[0,1079]]},
+    {"name":"right_sidewalk", "role":"sidewalk", "points":[[1540,197],[1625,254],[1750,535],[1578,847],[1578,1079],[646,1079],[743,925],[874,831],[1040,708],[1184,563],[1330,444]]}
+  ],
+  "tracking": {"line_anchor":"feet", "kalman":true, "max_distance_px":76, "max_gap_distance_px":105, "max_gap_s":0.7, "hysteresis_px":12, "confirm_frames":2, "confirm_s":0.10, "motion_px":12, "motion_window_s":0.65, "wait_s":1.2},
+  "detector": {"min_area":250, "max_area":17200, "min_aspect":0.15, "max_aspect":0.94, "min_height":32, "open_size":3, "close_size":5, "warmup_seconds":2.0, "yolo_imgsz":960, "rider_memory_s":0.55, "rider_vehicle_conf":0.18}
+}
