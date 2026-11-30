@@ -5,8 +5,8 @@ import unittest
 import cv2
 import numpy as np
 
-from signaflow.detectors import Detector
-from signaflow.tracking import Tracker
+from proposed_system.signaflow.detectors import Detector
+from proposed_system.signaflow.tracking import Tracker
 
 
 def box(x, y):
@@ -64,8 +64,8 @@ class AbbeyCountingTests(unittest.TestCase):
     def follow(self, samples, *, tracker=None):
         tracker = tracker or self.tracker
         events = []
-        for frame, (stamp, centers) in enumerate(samples):
-            _, observed = tracker.update([box(x, y) for x, y in centers], stamp, frame)
+        for frame, (stamp, centres) in enumerate(samples):
+            _, observed = tracker.update([box(x, y) for x, y in centres], stamp, frame)
             events.extend(observed)
         return crossings(events)
 

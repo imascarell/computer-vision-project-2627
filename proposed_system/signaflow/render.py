@@ -1,0 +1,240 @@
+"""Draw detections, counts and diagnostic views from the same video frame."""
+
+import cv2
+import numpy as np
+
+from .detectors import normalise_mode
+
+_CLASS_NAMES = {
+    "candidate": "silhouette",
+    "motorcycle": "two-wheeler",
+    "bicycle": "two-wheeler",
+}
+
+_MODE_TITLES = {"background": "BACKGROUND | silhouettes", "hybrid": "BACKGROUND + YOLO"}
+
+# Scene files and exported reports may contain names from the original profiles.
+_DISPLAY_NAMES = {
+    "left_sidewalk": "left pavement",
+    "right_sidewalk": "right pavement",
+    "acera_izquierda": "left pavement",
+    "acera_derecha": "right pavement",
+    "derecha_a_izquierda": "right to left",
+    "izquierda_a_derecha": "left to right",
+    "calzada": "road",
+    "paso": "crossing",
+    "acera_A": "pavement A",
+    "acera_B": "pavement B",
+    "ida": "outbound",
+    "vuelta": "inbound",
+    "lado_oeste": "west side",
+    "lado_este": "east side",
+    "vestibulo": "lobby",
+    "derecha": "right",
+    "izquierda": "left",
+}
+
+
+def _display_name(name):
+    return _DISPLAY_NAMES.get(name, name.replace("_", " "))
+
+
+def label(canvas, value, point, scale, colour=(244, 248, 245)):
+    for thickness, ink in [(3, (17, 24, 24)), (1, colour)]:
+        cv2.putText(
+            canvas, value, point, cv2.FONT_HERSHEY_SIMPLEX, scale, ink, thickness, cv2.LINE_AA
+        )
+
+
+def _object_labels(view, captions, scale):
+    """Place labels near their boxes while keeping them inside the image and apart."""
+    height, width = view.shape[:2]
+    occupied = []
+
+    def overlap(rect):
+        left, top, right, bottom = rect
+        return sum(
+            max(0, min(right, x2) - max(left, x1)) * max(0, min(bottom, y2) - max(top, y1))
+            for x1, y1, x2, y2 in occupied
+        )
+
+    for name, (x, y, w, h), colour in captions:
+        (tw, th), baseline = cv2.getTextSize(name, cv2.FONT_HERSHEY_SIMPLEX, scale, 1)
+        bounds = []
+        for bottom in (y - 4, y + h + th + 3, y + th + 3, y + h - 4):
+            bottom = max(th + 2, min(bottom, height - baseline - 2))
+            for left in (x, x + w - tw):
+                left = max(2, min(left, width - tw - 2))
+                bounds.append((left, bottom - th, left + tw, bottom + baseline))
+
+        placed = bounds[0] if not overlap(bounds[0]) else min(bounds, key=overlap)
+        occupied.append(placed)
+        label(view, name, (placed[0], placed[1] + th), scale, colour)
+
+
+def annotate(
+    frame,
+    cfg,
+    tracks,
+    detections,
+    counts,
+    method,
+    t,
+    processing_fps,
+    status,
+    *,
+    line_visibility=None,
+):
+    method = normalise_mode(method)
+    view = frame.copy()
+    h, w = view.shape[:2]
+    scale = max(0.36, min(w / 1050, 0.8))
+    for zone in cfg.get("zones", []):
+        points = np.array(zone["points"], np.int32)
+        cv2.polylines(view, [points], True, (203, 159, 58), 1, cv2.LINE_AA)
+        p = points[np.argmin(points[:, 1])]
+        label(view, _display_name(zone["name"]), (int(p[0]) + 2, max(12, int(p[1]) - 3)), scale)
+    if method in ("background", "hybrid"):
+        for polygon in cfg.get("unobservable", []):
+            points = np.asarray(polygon, np.int32)
+            colour = (76, 121, 245)
+            cv2.polylines(view, [points], True, colour, 2, cv2.LINE_AA)
+            x, y, _, height = cv2.boundingRect(points)
+            label(view, "Excluded region", (x, min(h - 4, y + height)), scale, colour)
+    for line in cfg["lines"]:
+        a, b = [tuple(p) for p in line["points"]]
+        cv2.line(view, a, b, (58, 218, 255), 2, cv2.LINE_AA)
+        label(view, _display_name(line["name"]), b, scale, (58, 218, 255))
+    captions = []
+    tracked_labels = {}
+    for d in detections:
+        kind = d["label"]
+        if kind in ("person", "candidate") and d.get("trackable", True):
+            tracked_labels[tuple(d["box"])] = kind
+            continue
+        x, y, bw, bh = d["box"]
+        name = _CLASS_NAMES.get(kind, kind)
+        colour = (246, 184, 84)
+        if kind in ("motorcycle", "bicycle", "rider"):
+            colour = (66, 197, 255)
+            if d.get("rider"):
+                name = "rider"
+        elif kind == "person":
+            colour = (199, 214, 195)
+        cv2.rectangle(view, (x, y), (x + bw - 1, y + bh - 1), colour, 2)
+        captions.append((name, d["box"], colour))
+    for track in tracks:
+        x, y, bw, bh = track.box
+        colour = (100, 242, 151)
+        cv2.rectangle(view, (x, y), (x + bw - 1, y + bh - 1), colour, 2)
+        cv2.polylines(view, [np.int32(list(track.trail))], False, colour, 1, cv2.LINE_AA)
+        if track.trail:
+            cv2.circle(view, track.trail[-1], 2, colour, -1)
+        name = f"#{track.id} {track.state}"
+        if method in ("hybrid", "yolo"):
+            kind = tracked_labels.get(tuple(track.box))
+            name = ("person " if kind == "person" else "silhouette ") + name
+        captions.append((name, track.box, colour))
+    _object_labels(view, captions, min(scale, 0.62))
+    mode_text = _MODE_TITLES.get(method, method.upper())
+    label(
+        view,
+        f"{mode_text}   {t:.2f} s   {processing_fps:.1f} FPS",
+        (6, int(24 * scale) + 5),
+        scale,
+    )
+    totals = []
+    for (line, direction), n in counts.items():
+        visibility = (line_visibility or {}).get(line, "full")
+        value = "out of view" if visibility == "none" else str(n)
+        if visibility == "partial":
+            value += " (visible segment)"
+        totals.append(f"{_display_name(line)} / {_display_name(direction)}  {value}")
+    step = int(25 * scale) + 3
+    for i, value in enumerate(reversed(totals)):
+        label(view, value, (6, h - 5 - i * step), scale)
+    if status:
+        label(view, status, (6, 2 * step + 3), scale, (74, 198, 255))
+    return view
+
+
+def foreground_panel(background, mask, size, status="", *, roi=None):
+    """Show the estimated background and its binary foreground mask side by side."""
+    tile_w, tile_h = 480, 270
+    w, h = size
+    scale = min(tile_w / w, tile_h / h)
+    display_size = max(1, round(w * scale)), max(1, round(h * scale))
+    panel = np.full((tile_h + 64, 2 * tile_w, 3), (29, 34, 34), np.uint8)
+    for i, (title, image) in enumerate(
+        (("Estimated background", background), ("Foreground mask", mask))
+    ):
+        left = i * tile_w
+        label(panel, title, (left + 10, 22), 0.6)
+        if image is None:
+            label(panel, "No image for this frame", (left + 14, 32 + tile_h // 2), 0.55)
+            continue
+        interpolation = cv2.INTER_AREA if i == 0 else cv2.INTER_NEAREST
+        preview = cv2.resize(image, display_size, interpolation=interpolation)
+        if preview.ndim == 2:
+            preview = cv2.cvtColor(preview, cv2.COLOR_GRAY2BGR)
+        sw, sh = display_size
+        if i == 0 and roi is not None and len(roi):
+            contour = np.rint(np.asarray(roi) * (sw / w, sh / h)).astype(np.int32)
+            colour = (130, 234, 249)
+            cv2.polylines(preview, [contour], True, colour, 1, cv2.LINE_AA)
+            cv2.line(panel, (tile_w - 159, 16), (tile_w - 137, 16), colour, 2)
+            label(panel, "Analysis region", (tile_w - 132, 22), 0.53, colour)
+        x, y = left + (tile_w - sw) // 2, 32 + (tile_h - sh) // 2
+        panel[y : y + sh, x : x + sw] = preview
+    footer = status or "White pixels mark foreground inside the analysis region"
+    label(panel, footer, (10, tile_h + 54), 0.53)
+    label(panel, "M hide   Q quit", (2 * tile_w - 176, tile_h + 54), 0.48)
+    return panel
+
+
+def montage(frame, stages, view, method, t, number):
+    method = normalise_mode(method)
+    items = [("Original", frame)]
+    if method == "yolo":
+        items.extend([("COCO classes", stages["components"]), ("Tracking", view)])
+    else:
+        items.extend(
+            [
+                ("Estimated background", stages.get("background")),
+                ("Foreground", stages["raw"]),
+                ("Opening", stages["open"]),
+                ("Closing", stages["close"]),
+                ("Components and boxes", stages["components"]),
+                ("Tracking", view),
+            ]
+        )
+        if method == "mog2" and "mog" in stages:
+            items.insert(2, ("MOG2 with shadows", stages["mog"]))
+        elif method in ("background", "hybrid"):
+            items.insert(2, ("Absolute difference", stages["difference"]))
+        if method == "hybrid":
+            items.insert(-1, ("YOLO classes", stages["semantic"]))
+    tile_w, tile_h = 350, 205
+    columns = 3 if method in ("yolo", "hybrid") else 4
+    rows = (len(items) + columns - 1) // columns
+    result = np.full((56 + rows * (tile_h + 30), columns * tile_w, 3), (29, 34, 34), np.uint8)
+    label(
+        result,
+        f"SignaFlow   /   {_MODE_TITLES.get(method, method.upper())}   /   frame {number}   /   {t:.2f} s",
+        (12, 35),
+        0.72,
+    )
+    for i, (title, img) in enumerate(items):
+        x, y = (i % columns) * tile_w, 56 + (i // columns) * (tile_h + 30)
+        label(result, title, (x + 8, y + 18), 0.52)
+        if img is None:
+            continue
+        if img.ndim == 2:
+            img = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
+        s = min((tile_w - 12) / img.shape[1], (tile_h - 4) / img.shape[0])
+        sw, sh = max(1, round(img.shape[1] * s)), max(1, round(img.shape[0] * s))
+        left, top = x + (tile_w - sw) // 2, y + 24 + (tile_h - sh) // 2
+        result[top : top + sh, left : left + sw] = cv2.resize(
+            img, (sw, sh), interpolation=cv2.INTER_AREA
+        )
+    return result

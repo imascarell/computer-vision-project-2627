@@ -7,8 +7,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from signaflow.background import reconstruct_background
-from signaflow.detectors import Detector, SceneGuard
+from proposed_system.signaflow.background import reconstruct_background
+from proposed_system.signaflow.detectors import Detector, SceneGuard
 
 
 class BackgroundTests(unittest.TestCase):
@@ -136,8 +136,8 @@ class DetectorTests(unittest.TestCase):
             [
                 sys.executable,
                 "-c",
-                "import sys; from signaflow.detectors import Detector; "
-                "Detector('mog2', {}); assert {'torch', 'ultralytics', 'signaflow.yolo'}.isdisjoint(sys.modules)",
+                "import sys; from proposed_system.signaflow.detectors import Detector; "
+                "Detector('mog2', {}); assert {'torch', 'ultralytics', 'proposed_system.signaflow.yolo'}.isdisjoint(sys.modules)",
             ],
             check=True,
         )
@@ -146,7 +146,7 @@ class DetectorTests(unittest.TestCase):
         program = """
 import sys
 from types import SimpleNamespace
-from signaflow.detectors import Detector
+from proposed_system.signaflow.detectors import Detector
 
 sys.modules.update(torch=None, ultralytics=None)
 model = SimpleNamespace(names={0: "person"})

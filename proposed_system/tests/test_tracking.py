@@ -2,7 +2,7 @@
 
 import unittest
 
-from signaflow.tracking import Tracker
+from proposed_system.signaflow.tracking import Tracker
 
 
 def scene(**tracking):
@@ -91,7 +91,7 @@ class GeometryTests(unittest.TestCase):
         self.assertEqual(moves(follow(tracker, path)), ["outbound"])
         tracks, _ = tracker.update([box(69, 23)], 0.5, 5)
         self.assertEqual(
-            (tracks[0].id, tracks[0].center, tracks[0].trail[-1]), (1, (69, 23), (69, 27))
+            (tracks[0].id, tracks[0].centre, tracks[0].trail[-1]), (1, (69, 23), (69, 27))
         )
 
     def test_forward_and_real_return(self):
@@ -192,7 +192,7 @@ class GeometryTests(unittest.TestCase):
         # At 70 px/s the unobserved prediction passes the line during this gap.
         for i, stamp in enumerate((0.34, 0.42, 0.57, 0.75, 0.9), start=4):
             self.assertEqual(tracker.update([], stamp, i), ([], []))
-        self.assertEqual(last.center, (41, 50))
+        self.assertEqual(last.centre, (41, 50))
         self.assertEqual(list(last.trail), trail)
         self.assertEqual(last.last_seen, 0.3)
 

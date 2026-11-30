@@ -7,7 +7,7 @@ from unittest.mock import Mock
 import cv2
 import numpy as np
 
-from signaflow.detectors import Detector
+from proposed_system.signaflow.detectors import Detector
 
 
 def predictions(*rows):
@@ -123,7 +123,7 @@ class HybridDetectorTests(unittest.TestCase):
     def test_low_contrast_clothing_links_fragments_but_a_clear_gap_keeps_them_separate(self):
         scene = {**self.scene, "detector": {"join_fragments": True}}
         frame = self.bg.copy()
-        frame[20:35, 46:57] = 180  # Head against a gray background of value 50.
+        frame[20:35, 46:57] = 180  # Head against a grey background of value 50.
         frame[47:79, 42:62] = 170  # Trousers.
         model = predictions()
         detector = Detector("hibrido", scene, self.bg, model=model)
@@ -145,7 +145,7 @@ class HybridDetectorTests(unittest.TestCase):
         boxes, _ = detector.detect(frame, 0)
         self.assertEqual([item["box"] for item in boxes], [(39, 25, 16, 62), (68, 25, 17, 62)])
 
-    def test_missing_wheels_follow_current_rider_and_leave_neighbor_on_foot(self):
+    def test_missing_wheels_follow_current_rider_and_leave_neighbour_on_foot(self):
         scene = {**self.scene, "detector": {"rider_memory_s": 0.55}}
         bike = (1, 30, 55, 85, 94)
         rider = (0, 44, 15, 66, 84)

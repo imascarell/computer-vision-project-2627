@@ -6,7 +6,7 @@ import numpy as np
 from .background import polygon_points
 
 
-def normalize_mode(mode):
+def normalise_mode(mode):
     """Translate method names from older configuration files."""
     return {"fondo": "background", "hibrido": "hybrid"}.get(mode, mode)
 
@@ -24,7 +24,7 @@ def detection_mask(config, shape, method):
         mask.fill(0)
         _fill(mask, [config["roi"]], 255)
     _fill(mask, config.get("exclude", []), 0)
-    if normalize_mode(method) in ("background", "hybrid"):
+    if normalise_mode(method) in ("background", "hybrid"):
         _fill(mask, config.get("unobservable", []), 0)
     return mask
 
@@ -82,9 +82,9 @@ class SceneGuard:
         if background is not None:
             self._set_reference(background)
 
-    def _small_gray(self, frame):
-        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-        return cv2.resize(gray, self.size, interpolation=cv2.INTER_AREA)
+    def _small_grey(self, frame):
+        grey = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        return cv2.resize(grey, self.size, interpolation=cv2.INTER_AREA)
 
     def _set_reference(self, frame):
         h, w = frame.shape[:2]
@@ -93,7 +93,7 @@ class SceneGuard:
         self.full_size = (w, h)
         self.scale = min(1.0, 240 / w)
         self.size = (max(1, round(w * self.scale)), max(1, round(h * self.scale)))
-        self.reference = self._small_gray(frame)
+        self.reference = self._small_grey(frame)
         static = np.full((h, w), 255, np.uint8)
         regions = self.config.get("static_regions", [])
         if regions:
@@ -110,11 +110,11 @@ class SceneGuard:
             self.reference, maxCorners=80, qualityLevel=0.03, minDistance=4, mask=small_mask
         )
 
-    def _shifted(self, gray):
+    def _shifted(self, grey):
         if self.features is None or len(self.features) < 6:
             return False
         points, status, error = cv2.calcOpticalFlowPyrLK(
-            self.reference, gray, self.features, None, winSize=(15, 15), maxLevel=2
+            self.reference, grey, self.features, None, winSize=(15, 15), maxLevel=2
         )
         if points is None:
             return False
@@ -134,13 +134,13 @@ class SceneGuard:
             self._set_reference(frame)
         if self.full_size != (frame.shape[1], frame.shape[0]):
             raise ValueError("Camera resolution changed. Configure the geometry for the new view.")
-        gray = self._small_gray(frame)
-        differences = gray[self.valid].astype(np.int16) - self.pixels
+        grey = self._small_grey(frame)
+        differences = grey[self.valid].astype(np.int16) - self.pixels
         exposure = abs(float(np.median(differences)))
         changed = np.mean(np.abs(differences) >= self.settings.get("pixel_delta", 40))
         if exposure >= self.settings.get("exposure_delta", 32):
             reason = "exposicion"
-        elif changed >= self.settings.get("changed_fraction", 0.50) or self._shifted(gray):
+        elif changed >= self.settings.get("changed_fraction", 0.50) or self._shifted(grey):
             reason = "encuadre"
         else:
             reason = ""
@@ -169,7 +169,7 @@ class Detector:
     def __init__(
         self, mode, config, background=None, weights="yolo11n.pt", device="cpu", model=None
     ):
-        mode = normalize_mode(mode)
+        mode = normalise_mode(mode)
         if mode not in ("mog2", "background", "yolo", "hybrid"):
             raise ValueError("Choose a supported detector (mog2, background, yolo or hybrid).")
         if mode in ("background", "hybrid") and background is None:
@@ -177,7 +177,7 @@ class Detector:
         self.mode = mode
         self.config = config
         self.opts = config.get("detector", {})
-        self.line_anchor = config.get("tracking", {}).get("line_anchor", "center")
+        self.line_anchor = config.get("tracking", {}).get("line_anchor", "centre")
         self.background = background
         self.mask = None
         self.started = None
@@ -189,7 +189,7 @@ class Detector:
             self.opening_kernel = _morphology_kernel(self.opts, "open_size")
             self.closing_kernel = _morphology_kernel(self.opts, "close_size")
             if mode in ("background", "hybrid"):
-                self.ref_gray = cv2.cvtColor(background, cv2.COLOR_BGR2GRAY)
+                self.ref_grey = cv2.cvtColor(background, cv2.COLOR_BGR2GRAY)
         if mode in ("yolo", "hybrid"):
             # Load the optional neural backend only for the modes that use it.
             from .yolo import RoadUserDetector
@@ -229,7 +229,7 @@ class Detector:
             )  # MOG2 marks shadows as 127.
             self.ready = time_s - self.started >= self.opts.get("warmup_seconds", 2.0)
         else:
-            diff = cv2.absdiff(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), self.ref_gray)
+            diff = cv2.absdiff(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), self.ref_grey)
             _, raw = cv2.threshold(
                 diff, self.opts.get("diff_threshold", 30), 255, cv2.THRESH_BINARY
             )
@@ -243,10 +243,10 @@ class Detector:
         n, labels, stats, _ = cv2.connectedComponentsWithStats(closed, connectivity=8)
         # Give each connected component its own colour in the diagnostic image.
         ids = np.arange(n, dtype=np.int32)
-        colors = np.column_stack(((ids * 53) % 255, (ids * 97) % 255, (ids * 157) % 255)).astype(
+        colours = np.column_stack(((ids * 53) % 255, (ids * 97) % 255, (ids * 157) % 255)).astype(
             np.uint8
         )
-        canvas = colors[labels]
+        canvas = colours[labels]
         detections = []
         for x, y, w, h, area in stats[1:].tolist():
             aspect = w / h

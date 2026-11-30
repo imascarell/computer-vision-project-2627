@@ -221,9 +221,9 @@ class RoadUserDetector:
         for item in detections:
             x1, y1, w, h = item["box"]
             label = item["label"]
-            color = (30, 200, 30) if label == "person" else (20, 150, 255)
-            cv2.rectangle(canvas, (x1, y1), (x1 + w - 1, y1 + h - 1), color, 1)
+            colour = (30, 200, 30) if label == "person" else (20, 150, 255)
+            cv2.rectangle(canvas, (x1, y1), (x1 + w - 1, y1 + h - 1), colour, 1)
             cv2.putText(
-                canvas, label, (x1, max(12, y1 - 2)), cv2.FONT_HERSHEY_SIMPLEX, 0.45, color, 1
+                canvas, label, (x1, max(12, y1 - 2)), cv2.FONT_HERSHEY_SIMPLEX, 0.45, colour, 1
             )
         return detections, canvas

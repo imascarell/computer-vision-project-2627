@@ -7,8 +7,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from signaflow.detectors import Detector, pedestrian_boxes
-from signaflow.tracking import Tracker
+from proposed_system.signaflow.detectors import Detector, pedestrian_boxes
+from proposed_system.signaflow.tracking import Tracker
 
 
 CONFIG = Path(__file__).resolve().parents[1] / "configs" / "abbey_road.json"
@@ -34,25 +34,25 @@ class LaneAxisTests(unittest.TestCase):
 
     def test_mask_and_counter_work_before_at_and_after_the_stripes(self):
         reference = np.full((1080, 1920, 3), 40, np.uint8)
-        # Ground points read from the center markings in the supplied camera view.
-        for center_x, foot_y in ((1190, 333), (1010, 415), (640, 584)):
+        # Ground points read from the centre markings in the supplied camera view.
+        for centre_x, foot_y in ((1190, 333), (1010, 415), (640, 584)):
             for step, direction in ((1, "left_to_right"), (-1, "right_to_left")):
-                with self.subTest(center=center_x, direction=direction):
+                with self.subTest(centre=centre_x, direction=direction):
                     detector = Detector("background", self.scene, reference)
                     sequence = []
                     for index, offset in enumerate(range(-100, 101, 20)):
                         frame = reference.copy()
-                        x, y, w, h = pedestrian(center_x + step * offset, foot_y)
+                        x, y, w, h = pedestrian(centre_x + step * offset, foot_y)
                         cv2.rectangle(frame, (x, y), (x + w - 1, y + h - 1), (230,) * 3, -1)
                         detections, _ = detector.detect(frame, index / 10)
                         sequence.append(pedestrian_boxes(detections))
                     self.assertEqual(self.follow(sequence), [(direction, 1)])
 
-    def test_two_neighbors_keep_separate_counts_when_both_are_observed(self):
+    def test_two_neighbours_keep_separate_counts_when_both_are_observed(self):
         frames = [[pedestrian(x, 510), pedestrian(x + 34, 513)] for x in range(655, 971, 12)]
         self.assertCountEqual(self.follow(frames), [("left_to_right", 1), ("left_to_right", 2)])
 
-    def test_feet_can_cross_before_the_center_of_a_tall_box(self):
+    def test_feet_can_cross_before_the_centre_of_a_tall_box(self):
         frames = [[pedestrian(x, 510)] for x in range(695, 900, 12)]
         self.assertEqual(self.follow(frames), [("left_to_right", 1)])
 

@@ -1,0 +1,78 @@
+import unittest
+from unittest.mock import patch
+
+import cv2
+import numpy as np
+
+from proposed_system.signaflow import render
+from proposed_system.signaflow.tracking import Track
+
+
+class HybridViewTests(unittest.TestCase):
+    def test_shows_vehicles_and_context_outside_the_counting_area(self):
+        image = np.zeros((230, 400, 3), np.uint8)
+        scene = {"lines": [], "roi": [[140, 30], [270, 30], [270, 180], [140, 180]]}
+        detections = [
+            {"box": (370, 138, 28, 32), "label": "car", "trackable": False},
+            {"box": (22, 0, 37, 42), "label": "bicycle", "rider": True},
+            {"box": (100, 90, 30, 35), "label": "motorcycle", "rider": True},
+            {
+                "box": (135, 140, 20, 45),
+                "label": "rider",
+                "rider": True,
+                "trackable": False,
+                "source": "yolo+memoria",
+            },
+            {"box": (190, 70, 55, 40), "label": "bicycle", "rider": False},
+            {"box": (225, 190, 15, 30), "label": "person", "trackable": False},
+        ]
+        with patch.object(render, "label", wraps=render.label) as labels:
+            shown = render.annotate(image, scene, [], detections, {}, "hibrido", 1.0, 25.0, "")
+        names = [c.args[1] for c in labels.call_args_list]
+        self.assertIn("car", names)
+        riders = [c for c in labels.call_args_list if c.args[1] == "rider"]
+        self.assertEqual(len(riders), 3)
+        self.assertEqual(len({c.args[4] for c in riders}), 1)
+        self.assertIn("two-wheeler", names)
+        self.assertIn("person", names)
+        self.assertTrue(any("BACKGROUND + YOLO" in name for name in names))
+        self.assertTrue(shown[169, 397].any())
+        self.assertFalse(image.any())
+        for call in labels.call_args_list:
+            _, title, (x, y), scale = call.args[:4]
+            (width, height), _ = cv2.getTextSize(title, cv2.FONT_HERSHEY_SIMPLEX, scale, 1)
+            self.assertGreaterEqual(x, 0)
+            self.assertGreaterEqual(y - height, 0)
+            self.assertLessEqual(x + width, image.shape[1])
+
+    def test_person_and_classical_silhouette_keep_one_caption_each(self):
+        image = np.zeros((260, 480, 3), np.uint8)
+        boxes = [(120, 100, 30, 75), (128, 100, 28, 76)]
+        detections = [{"box": b, "label": k} for b, k in zip(boxes, ["person", "candidate"])]
+        tracks = [Track(i, b, (b[0] + b[2] // 2, b[1] + b[3] // 2), 0) for i, b in enumerate(boxes)]
+        with patch.object(render, "label", wraps=render.label) as labels:
+            render.annotate(image, {"lines": []}, tracks, detections, {}, "hibrido", 0, 20, "")
+        captions = [call.args for call in labels.call_args_list if "#" in call.args[1]]
+        self.assertEqual([c[1] for c in captions], ["person #0 observed", "silhouette #1 observed"])
+        self.assertNotEqual(captions[0][2][1], captions[1][2][1])
+
+    def test_montage_includes_classical_and_neural_stages(self):
+        photo = np.zeros((96, 160, 3), np.uint8)
+        mask = np.zeros(photo.shape[:2], np.uint8)
+        stages = dict(
+            background=photo,
+            difference=mask,
+            raw=mask,
+            open=mask,
+            close=mask,
+            components=photo,
+            semantic=photo,
+        )
+        with patch.object(render, "label", wraps=render.label) as labels:
+            result = render.montage(photo, stages, photo, "hibrido", 2.2, 22)
+        names = [c.args[1] for c in labels.call_args_list]
+        self.assertIn("Absolute difference", names)
+        self.assertIn("Components and boxes", names)
+        self.assertIn("YOLO classes", names)
+        self.assertIn("Tracking", names)
+        self.assertEqual(result.shape, (761, 1050, 3))

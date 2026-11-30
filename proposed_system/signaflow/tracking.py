@@ -48,10 +48,10 @@ class _LineMemory:
 class _CentroidKalman:
     """Lab 5, part D. Track (x, y, vx, vy) in pixels and seconds."""
 
-    def __init__(self, center):
+    def __init__(self, centre):
         kf = self.filter = cv2.KalmanFilter(4, 2)
         kf.measurementMatrix = np.eye(2, 4, dtype=np.float32)
-        kf.statePost = np.float32([[center[0]], [center[1]], [0], [0]])
+        kf.statePost = np.float32([[centre[0]], [centre[1]], [0], [0]])
         # The first position is measured but the initial velocity is unknown.
         kf.measurementNoiseCov = np.eye(2, dtype=np.float32) * 3**2
         kf.errorCovPost = np.diag(np.float32([3**2, 3**2, 160**2, 160**2]))
@@ -67,15 +67,15 @@ class _CentroidKalman:
         point = self.filter.predict()
         return float(point[0, 0]), float(point[1, 0])
 
-    def correct(self, center):
-        self.filter.correct(np.float32(center).reshape(2, 1))
+    def correct(self, centre):
+        self.filter.correct(np.float32(centre).reshape(2, 1))
 
 
 @dataclass
 class Track:
     id: int
     box: tuple
-    center: tuple
+    centre: tuple
     last_seen: float
     trail: deque = field(default_factory=lambda: deque(maxlen=100))
     state: str = "observed"
@@ -83,8 +83,8 @@ class Track:
     _motion: deque = field(default_factory=deque, repr=False)
     _lines: dict = field(default_factory=dict, repr=False)
     _zones: dict = field(default_factory=dict, repr=False)
-    _sidewalk: str | None = None
-    _crossed_after_sidewalk: bool = False
+    _pavement: str | None = None
+    _crossed_after_pavement: bool = False
 
 
 def _visible_spans(a, b, length, mask):
@@ -177,9 +177,11 @@ class Tracker:
 
     def __init__(self, config, *, method="mog2"):
         cfg = config.get("tracking", {})
-        self.line_anchor = cfg.get("line_anchor", "center")
-        if self.line_anchor not in ("center", "feet"):
-            raise ValueError("tracking.line_anchor must be center or feet.")
+        self.line_anchor = cfg.get("line_anchor", "centre")
+        if self.line_anchor == "center":  # Accept the spelling in older profiles.
+            self.line_anchor = "centre"
+        if self.line_anchor not in ("centre", "feet"):
+            raise ValueError("tracking.line_anchor must be centre or feet.")
         self.use_kalman = cfg.get("kalman", False)
         if not isinstance(self.use_kalman, bool):
             raise ValueError("tracking.kalman must be a JSON boolean.")
@@ -242,15 +244,15 @@ class Tracker:
             if time_s - track.last_seen <= self.max_gap + 1e-9
         }
         boxes = [tuple(map(int, box)) for box in boxes]
-        centers = [(x + w // 2, y + h // 2) for x, y, w, h in boxes]
+        centres = [(x + w // 2, y + h // 2) for x, y, w, h in boxes]
         pairs = []
         for key, track in self._tracks.items():
             predicted = track._kalman.predict(dt) if track._kalman is not None else None
-            for index, center in enumerate(centers):
-                distance = dist(track.center, center)
+            for index, centre in enumerate(centres):
+                distance = dist(track.centre, centre)
                 if distance > self.max_gap_distance:
                     continue
-                score = dist(predicted, center) if predicted is not None else distance
+                score = dist(predicted, centre) if predicted is not None else distance
                 recovery = distance > self.max_distance
                 if recovery:
                     # Only bridge a longer gap when the track has a measured velocity
@@ -273,21 +275,21 @@ class Tracker:
                 for vote in track._zones.values():
                     vote.interrupt()
         events, visible = [], []
-        for index, (box, center) in enumerate(zip(boxes, centers)):
+        for index, (box, centre) in enumerate(zip(boxes, centres)):
             key = assigned.get(index)
             if key is None:
                 key = self.next_id
                 self.next_id += 1
-                track = Track(key, box, center, time_s)
+                track = Track(key, box, centre, time_s)
                 if self.use_kalman:
-                    track._kalman = _CentroidKalman(center)
+                    track._kalman = _CentroidKalman(centre)
                 self._tracks[key] = track
             else:
                 track = self._tracks[key]
                 if track._kalman is not None:
-                    track._kalman.correct(center)
+                    track._kalman.correct(centre)
             previous = track.trail[-1] if track.trail else None
-            track.box, track.center, track.last_seen = box, center, time_s
+            track.box, track.centre, track.last_seen = box, centre, time_s
             track.trail.append(box_anchor(box, self.line_anchor))
             context = {"time_s": time_s, "frame": frame, "track_id": key}
             events.extend(self._observe(track, previous, time_s, context))
@@ -303,7 +305,7 @@ class Tracker:
             direction = line.observe(memory, previous, current, time_s, self.frames, self.seconds)
             if direction is not None:
                 crossed = True
-                track._crossed_after_sidewalk = track._sidewalk is not None
+                track._crossed_after_pavement = track._pavement is not None
                 events.append(
                     dict(
                         context, event_type="crossing", line_or_zone=line.name, direction=direction
@@ -330,21 +332,21 @@ class Tracker:
                 )
             if role == "sidewalk" and new == 1:
                 if (
-                    track._sidewalk is not None
-                    and track._sidewalk != name
-                    and track._crossed_after_sidewalk
+                    track._pavement is not None
+                    and track._pavement != name
+                    and track._crossed_after_pavement
                 ):
-                    trip = f"{track._sidewalk}->{name}"
+                    trip = f"{track._pavement}->{name}"
                     events.append(
                         dict(context, event_type="sidewalk_trip", line_or_zone=trip, direction=trip)
                     )
-                track._sidewalk, track._crossed_after_sidewalk = name, False
+                track._pavement, track._crossed_after_pavement = name, False
         track.state = self._motion_state(track, time_s, roles, crossed)
         return events
 
     def _motion_state(self, track, time_s, roles, crossed):
         history = track._motion
-        history.append((time_s, track.center))
+        history.append((time_s, track.centre))
         cutoff = time_s - max(self.motion_window, self.wait_s)
         while len(history) > 1 and history[1][0] <= cutoff:
             history.popleft()
@@ -357,7 +359,7 @@ class Tracker:
             if (
                 time_s - history[0][0] + 1e-9 >= self.wait_s
                 and len(waiting) >= 3
-                and all(dist(point, track.center) < self.motion_px for point in waiting)
+                and all(dist(point, track.centre) < self.motion_px for point in waiting)
             ):
                 return "waiting"
         return "observed"
