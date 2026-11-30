@@ -10,7 +10,7 @@ DEFAULT_THRESHOLD = 30
 
 
 def foreground_mask(frame, background, threshold=DEFAULT_THRESHOLD):
-    """White pixels mark visible changes after isolated noise is removed."""
+    """Remove isolated foreground pixels and fill small holes inside moving shapes."""
     if frame.shape != background.shape:
         raise ValueError("Frame and background must have the same size.")
     gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
@@ -18,7 +18,8 @@ def foreground_mask(frame, background, threshold=DEFAULT_THRESHOLD):
     difference = cv2.absdiff(gray, base)
     _, mask = cv2.threshold(difference, threshold, 255, cv2.THRESH_BINARY)
     kernel = np.ones((3, 3), np.uint8)
-    return cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel)
+    opened = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel)
+    return cv2.morphologyEx(opened, cv2.MORPH_CLOSE, kernel)
 
 
 def show_changes(video, background_path, output=None, *, threshold=DEFAULT_THRESHOLD):

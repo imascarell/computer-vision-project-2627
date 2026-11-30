@@ -1,4 +1,4 @@
-"""Foreground masks distinguish broad changes from isolated pixel noise."""
+"""Check which changes survive foreground mask cleanup."""
 
 from contextlib import redirect_stderr
 from io import StringIO
@@ -21,6 +21,17 @@ class ForegroundTests(unittest.TestCase):
         self.assertEqual(mask[17, 25], 255)
         self.assertEqual(mask[4, 4], 0)
         self.assertEqual(np.count_nonzero(foreground_mask(reference, reference)), 0)
+
+    def test_fills_a_small_hole_and_preserves_the_gap_between_people(self):
+        reference = np.zeros((40, 50, 3), np.uint8)
+        frame = reference.copy()
+        frame[8:32, 10:20] = 200
+        frame[8:32, 26:36] = 200
+        frame[18:20, 14:16] = 0
+        mask = foreground_mask(frame, reference)
+        self.assertTrue(np.all(mask[18:20, 14:16] == 255))
+        self.assertTrue(np.all(mask[8:32, 20:26] == 0))
+        self.assertEqual(np.count_nonzero(mask), 2 * 24 * 10)
 
 
     def test_cli_passes_threshold_to_motion_mask(self):
