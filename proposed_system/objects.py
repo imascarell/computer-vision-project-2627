@@ -20,10 +20,10 @@ def choose_device():
     return "cpu"
 
 
-def detect(frame, weights):
+def detect(frame, weights, confidence):
     device = choose_device()
     model = YOLO(str(weights))
-    options = {"classes": ROAD_CLASSES, "verbose": False}
+    options = {"classes": ROAD_CLASSES, "conf": confidence, "verbose": False}
     try:
         result = model.predict(frame, device=device, **options)[0]
     except (RuntimeError, NotImplementedError):
@@ -48,7 +48,15 @@ def main():
     parser.add_argument("--weights", type=Path, default=Path("modelos/yolo11n.pt"))
     parser.add_argument("--frame", type=int, default=0)
     parser.add_argument("--output", type=Path, default=Path("detections.jpg"))
+    parser.add_argument(
+        "--confidence",
+        type=float,
+        default=0.25,
+        help="Minimum confidence for showing a box, from 0 to 1.",
+    )
     args = parser.parse_args()
+    if not 0 <= args.confidence <= 1:
+        parser.error("Confidence must be between 0 and 1.")
     if not args.weights.is_file() or not args.source.is_file():
         parser.error("Check the paths to the source and local weights.")
     if args.source.resolve() == args.output.resolve() or args.frame < 0:
@@ -62,12 +70,14 @@ def main():
         capture.release()
     if not ok:
         parser.error("Could not read that frame.")
-    result, device = detect(frame, args.weights)
+    result, device = detect(frame, args.weights, args.confidence)
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    if not cv2.imwrite(str(args.output), result.plot(conf=False)):
+    if not cv2.imwrite(str(args.output), result.plot()):
         parser.error("Could not save the labelled image.")
     print(f"Device: {device}")
-    print(result.verbose().strip(", "))
+    # Inspect individual scores when a distant vehicle is difficult to classify.
+    for class_id, confidence in zip(result.boxes.cls.tolist(), result.boxes.conf.tolist()):
+        print(f"{result.names[int(class_id)]} {confidence:.2f}")
     print(f"{len(result.boxes)} detections saved to {args.output}")
 
 
