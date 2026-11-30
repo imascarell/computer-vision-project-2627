@@ -282,7 +282,9 @@ def schedule_for(letters):
     sch += [(canvas(), None)] * 2 + [(canvas(), ord("b"))] + [(canvas(), None)] * (seg.N_BG + 2)
     sch += [(palm_canvas(), ord("p"))] + [(palm_canvas(), None)] * (seg.N_SKIN + 2)
     sch += [(canvas(), None)] * 15
-    sch += [(canvas(), ord("0"))] * 7                  # tau 0.674 -> 0.814 (la C de la Fase 2 da d = 0.80)
+    # tau sube con la tecla 0 (+0.02 cada vez) hasta ~1.0: las capturas de la Fase 2 sobre pared lisa
+    # dan d de hasta ~0.8, y asi la prueba no depende del tau del modelo entrenado
+    sch += [(canvas(), ord("0"))] * int(np.ceil((1.0 - TAU0) / 0.02))
     for s_ in letters:
         sch += [(canvas(s_), None)] * 20 + [(canvas(), None)] * 12
     sch += [(canvas(), ord("q"))]
