@@ -19,7 +19,7 @@ if os.name == "posix":
 
 from . import background_review, live as live_capture
 from .background import polygon_points
-from .detectors import Detector, SceneGuard, load_yolo_model, normalise_mode, pedestrian_boxes
+from .detectors import Detector, SceneGuard, load_yolo_model, normalise_mode
 from .live_background import collect_samples, compose_reference
 from .render import annotate, foreground_panel, montage
 from .tracking import Tracker
@@ -52,17 +52,19 @@ def _offset_diagnostic_window():
         pass  # Some window managers control placement.
 
 
-def _read_controls(method, diagnostics_visible):
+def _read_controls(method, diagnostics_visible, details):
     key = cv2.waitKey(1) & 0xFF
     if key in (27, ord("q"), ord("Q")) or not _window_visible("SignaFlow"):
-        return True, diagnostics_visible
+        return True, diagnostics_visible, details
     if diagnostics_visible and not _window_visible(DIAGNOSTIC_WINDOW):
         diagnostics_visible = False
     if method != "yolo" and key in (ord("m"), ord("M")):
         if diagnostics_visible:
             cv2.destroyWindow(DIAGNOSTIC_WINDOW)
         diagnostics_visible = not diagnostics_visible
-    return False, diagnostics_visible
+    if key in (ord("d"), ord("D")):
+        details = not details
+    return False, diagnostics_visible, details
 
 
 def read_config(config):
@@ -350,13 +352,11 @@ def run_flow_analysis(
             event_writer = csv.DictWriter(event_file, fieldnames=EVENT_FIELDS)
             event_writer.writeheader()
             diagnostics_visible = show and method != "yolo"
+            details = False
             if show:
                 stack.callback(cv2.destroyAllWindows)
-                if diagnostics_visible:
-                    print(
-                        "M toggles the background and mask. Press Q or Esc to stop.",
-                        file=sys.stderr,
-                    )
+                mask_hint = " M toggles the background and mask." if diagnostics_visible else ""
+                print(f"D toggles tracking details.{mask_hint} Press Q or Esc to stop.", file=sys.stderr)
             was_valid = True
             try:
                 while max_frames is None or processed < max_frames:
@@ -395,11 +395,11 @@ def run_flow_analysis(
                     bucket = interval_index(t, interval_s)
                     seen[bucket] += 1
                     if valid:
-                        detections, stages = detector.detect(frame, t)
+                        detections, stages = detector.detect(frame, t, diagnostic_images=not live)
                         labels.update(d["label"] for d in detections)
                         if method == "hybrid":
                             sources.update(d["source"] for d in detections)
-                        tracks, events = tracker.update(pedestrian_boxes(detections), t, processed)
+                        tracks, events = tracker.update_detections(detections, t, processed)
                         if detector.ready:
                             enabled[bucket] += 1
                         else:
@@ -427,6 +427,8 @@ def run_flow_analysis(
                             (processed + 1) / max(measured, 1e-9),
                             status,
                             line_visibility=tracker.line_visibility,
+                            details=details,
+                            camera_fps=live_stats.get("arrival_fps", 0.0) if live else None,
                         )
                         if writer is not None:
                             writer.write(view)
@@ -456,8 +458,8 @@ def run_flow_analysis(
                     last_t, was_valid = t, valid
                     processed += 1
                     if show:
-                        interrupted, diagnostics_visible = _read_controls(
-                            method, diagnostics_visible
+                        interrupted, diagnostics_visible, details = _read_controls(
+                            method, diagnostics_visible, details
                         )
                         if interrupted:
                             break

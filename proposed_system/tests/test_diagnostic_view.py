@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 
 from proposed_system.signaflow.analysis import DIAGNOSTIC_WINDOW, run_flow_analysis
-from proposed_system.signaflow.render import foreground_panel
+from proposed_system.signaflow.render import annotate, foreground_panel
 
 
 class DiagnosticViewTests(unittest.TestCase):
@@ -24,6 +24,7 @@ class DiagnosticViewTests(unittest.TestCase):
             frame = self.reference.copy()
             frame[30:60, 35 + i : 52 + i] = 230
             frame[30:60, 4:14] = 230
+            kwargs["stats"]["arrival_fps"] = 29.98 if i else 0.0
             yield frame, i / 10, False
 
     def test_reference_final_mask_and_toggle_in_live_run(self):
@@ -93,13 +94,15 @@ class DiagnosticViewTests(unittest.TestCase):
             self.assertEqual(mask.shape, self.reference.shape[:2])
             self.assertIn("MOG2", status)
 
-    def test_yolo_has_only_annotated_view(self):
+    def test_yolo_toggles_tracking_details_without_opening_the_mask_window(self):
         with (
             tempfile.TemporaryDirectory() as folder,
             patch("proposed_system.signaflow.live.live_frames", side_effect=self.source),
             patch("proposed_system.signaflow.analysis.Detector") as detector,
+            patch("proposed_system.signaflow.analysis.annotate", wraps=annotate) as annotation,
+            patch("proposed_system.signaflow.render.label") as labels,
             patch.object(cv2, "imshow") as display,
-            patch.object(cv2, "waitKey", return_value=ord("M")),
+            patch.object(cv2, "waitKey", side_effect=[ord("D"), ord("d"), ord("M")]),
             patch.object(cv2, "getWindowProperty", return_value=1),
             patch.object(cv2, "destroyAllWindows"),
         ):
@@ -107,4 +110,9 @@ class DiagnosticViewTests(unittest.TestCase):
             detector.return_value.device = "cpu"
             detector.return_value.fallback_reason = None
             run_flow_analysis("stream", self.scene, folder, "yolo", live=True, show=True)
+            rates = [call.args[1] for call in labels.call_args_list if "Analysis" in call.args[1]]
+            self.assertEqual(len(rates), 3)
+            self.assertTrue(rates[0].startswith("Camera -- FPS   |   Analysis "))
+            self.assertTrue(all(line.startswith("Camera 30.0 FPS   |   Analysis ") for line in rates[1:]))
             self.assertEqual([c.args[0] for c in display.call_args_list], ["SignaFlow"] * 3)
+            self.assertEqual([c.kwargs["details"] for c in annotation.call_args_list], [False, True, False])

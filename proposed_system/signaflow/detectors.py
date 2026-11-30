@@ -221,7 +221,7 @@ class Detector:
         elif self.yolo is not None:
             self.yolo.reset_temporal()
 
-    def _classic(self, frame, time_s):
+    def _classic(self, frame, time_s, diagnostic_images):
         if self.mode == "mog2":
             mog_mask = self.mog.apply(frame, learningRate=self.opts.get("mog_learning_rate", -1))
             _, raw = cv2.threshold(
@@ -241,12 +241,6 @@ class Detector:
             cv2.morphologyEx(opened, cv2.MORPH_CLOSE, self.closing_kernel), self.mask
         )
         n, labels, stats, _ = cv2.connectedComponentsWithStats(closed, connectivity=8)
-        # Give each connected component its own colour in the diagnostic image.
-        ids = np.arange(n, dtype=np.int32)
-        colours = np.column_stack(((ids * 53) % 255, (ids * 97) % 255, (ids * 157) % 255)).astype(
-            np.uint8
-        )
-        canvas = colours[labels]
         detections = []
         for x, y, w, h, area in stats[1:].tolist():
             aspect = w / h
@@ -257,8 +251,17 @@ class Detector:
                 and h >= self.opts.get("min_height", 10)
             ):
                 detections.append({"box": (x, y, w, h), "label": "candidate", "confidence": None})
+        stages = {"raw": raw, "open": opened, "close": closed}
+        if diagnostic_images:
+            # Give each connected component its own colour in the diagnostic image.
+            ids = np.arange(n, dtype=np.int32)
+            colours = np.column_stack(((ids * 53) % 255, (ids * 97) % 255, (ids * 157) % 255))
+            colours = colours.astype(np.uint8)
+            canvas = colours[labels]
+            for item in detections:
+                x, y, w, h = item["box"]
                 cv2.rectangle(canvas, (x, y), (x + w - 1, y + h - 1), (255, 255, 255), 1)
-        stages = {"raw": raw, "open": opened, "close": closed, "components": canvas}
+            stages["components"] = canvas
         if self.mode == "mog2":
             stages["mog"] = mog_mask
             estimate = self.mog.getBackgroundImage()
@@ -268,9 +271,11 @@ class Detector:
             stages["difference"] = diff
         return detections, stages
 
-    def _hybrid(self, frame, time_s):
-        candidates, stages = self._classic(frame, time_s)
-        semantic, stages["semantic"] = self.yolo.detect(frame, time_s)
+    def _hybrid(self, frame, time_s, diagnostic_images):
+        candidates, stages = self._classic(frame, time_s, diagnostic_images)
+        semantic, canvas = self.yolo.detect(frame, time_s, diagnostic_images=diagnostic_images)
+        if canvas is not None:
+            stages["semantic"] = canvas
         # Keep every YOLO box, even when several people share one foreground blob.
         # A stationary person can also appear in a region with no foreground at all.
         for item in semantic:
@@ -326,7 +331,8 @@ class Detector:
                 result.extend(items)
         return result
 
-    def detect(self, frame, time_s):
+    def detect(self, frame, time_s, *, diagnostic_images=True):
+        """Detect road users and optionally draw the montage's full-resolution previews."""
         if self.mask is None:
             size = (frame.shape[1], frame.shape[0])
             if self.config.get("size") and tuple(self.config["size"]) != size:
@@ -338,13 +344,13 @@ class Detector:
         if self.mask.shape != frame.shape[:2]:
             raise ValueError("Video resolution changed during analysis.")
         if self.mode == "yolo":
-            detections, canvas = self.yolo.detect(frame, time_s)
-            stages = {"components": canvas}
+            detections, canvas = self.yolo.detect(frame, time_s, diagnostic_images=diagnostic_images)
+            stages = {"components": canvas} if canvas is not None else {}
             self.ready = True
         elif self.mode == "hybrid":
-            detections, stages = self._hybrid(frame, time_s)
+            detections, stages = self._hybrid(frame, time_s, diagnostic_images)
         else:
-            detections, stages = self._classic(frame, time_s)
+            detections, stages = self._classic(frame, time_s, diagnostic_images)
         for item in detections:
             if item["label"] == "person" or (
                 self.line_anchor == "feet" and item["label"] == "candidate"

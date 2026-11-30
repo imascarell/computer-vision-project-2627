@@ -66,6 +66,21 @@ class HybridDetectorTests(unittest.TestCase):
         self.assertEqual(stages["close"][55, 24], 255)
         self.assertIs(stages["background"], self.bg)
 
+    def test_skipping_montage_previews_preserves_detections_and_masks(self):
+        frame = self.bg.copy()
+        frame[27:86, 15:32] = 205
+        frame[22:87, 55:74] = 220
+        for mode in ("hybrid", "yolo", "background"):
+            with self.subTest(mode=mode):
+                model = predictions((0, 14, 25, 34, 88))
+                detector = Detector(mode, self.scene, self.bg, model=model)
+                expected, full_stages = detector.detect(frame, 0)
+                observed, live_stages = detector.detect(frame, 0.1, diagnostic_images=False)
+                self.assertEqual(observed, expected)
+                self.assertEqual(live_stages.keys(), full_stages.keys() - {"components", "semantic"})
+                for name in live_stages:
+                    np.testing.assert_array_equal(live_stages[name], full_stages[name])
+
     def test_motion_without_semantic_match_survives_as_unclassified(self):
         frame = self.bg.copy()
         frame[20:95, 36:63] = 180
@@ -161,6 +176,7 @@ class HybridDetectorTests(unittest.TestCase):
         self.assertFalse(boxes[1]["trackable"])
         self.assertEqual(boxes[1]["box"], (48, 16, 22, 69))
         self.assertEqual(boxes[1]["source"], "yolo+memoria")
+        self.assertFalse(any(d.get("rider_ambiguous") for d in boxes))
         detector.detect(self.bg, 0.45)
         expired, _ = detector.detect(self.bg, 0.56)
         self.assertEqual([d["label"] for d in expired], ["person", "person"])
@@ -185,16 +201,18 @@ class HybridDetectorTests(unittest.TestCase):
                 boxes, _ = detector.detect(self.bg, 6 if interruption == "late" else 5.2)
                 self.assertEqual([item["label"] for item in boxes], ["person"])
 
-    def test_ambiguous_person_match_does_not_inherit_a_rider_label(self):
+    def test_ambiguous_person_match_flags_only_nearby_people_for_display(self):
         scene = {**self.scene, "detector": {"rider_memory_s": 0.55}}
         model = predictions((1, 30, 55, 85, 94), (0, 44, 15, 66, 84))
         detector = Detector("hibrido", scene, self.bg, model=model)
         detector.detect(self.bg, 0)
         model.predict.return_value = predictions(
-            (0, 40, 15, 62, 84), (0, 48, 15, 70, 84)
+            (0, 40, 15, 62, 84), (0, 48, 15, 70, 84), (0, 90, 15, 107, 84)
         ).predict.return_value
         boxes, _ = detector.detect(self.bg, 0.1)
-        self.assertEqual([item["label"] for item in boxes], ["person", "person"])
+        self.assertEqual([d["label"] for d in boxes], ["person"] * 3)
+        self.assertEqual([bool(d.get("rider_ambiguous")) for d in boxes], [True, True, False])
+        self.assertTrue(all(d["trackable"] for d in boxes))
 
     def test_weak_two_wheeler_requires_one_well_aligned_confident_person(self):
         scene = {**self.scene, "detector": {"rider_vehicle_conf": 0.18}}

@@ -1,5 +1,6 @@
 """Abbey Road combines background preparation, classification and counting."""
 
+import csv
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,7 +14,7 @@ from proposed_system.signaflow.analysis import run_flow_analysis
 
 
 class HybridLiveFlowTests(unittest.TestCase):
-    def test_default_prepares_reference_and_counts_a_person_once(self):
+    def test_live_hybrid_keeps_one_track_across_a_visit_outside_the_counting_area(self):
         scene = {
             "live_method": "hybrid",
             "size": [110, 74],
@@ -23,7 +24,8 @@ class HybridLiveFlowTests(unittest.TestCase):
             "background": {"live": {"seconds": 2, "sample_seconds": 1}},
         }
         base = np.full((74, 110, 3), 50, np.uint8)
-        positions = [15, 20, 26, 33, 41, 49, 57, 64]
+        # Stay visible beyond the counting region longer than the missing-track timeout.
+        positions = [15, 20, 26, 33, 41, 49, 57, 64] + [82] * 10 + [64, 57, 49, 41, 33, 26]
         model = Mock()
         model.names = {0: "person", 1: "bicycle", 2: "car", 3: "motorcycle", 5: "bus", 7: "truck"}
 
@@ -52,13 +54,16 @@ class HybridLiveFlowTests(unittest.TestCase):
             patch("proposed_system.signaflow.live.live_frames", side_effect=camera),
         ):
             report = run_flow_analysis("camera", scene, folder, live=True)
+            with (Path(folder) / "eventos.csv").open(newline="") as file:
+                crossings = [row for row in csv.DictReader(file) if row["event_type"] == "crossing"]
         load_model.assert_called_once()
         self.assertEqual(report["method"], "hibrido")
         self.assertEqual(report["background_preparation"]["capture"]["sample_count"], 2)
         self.assertEqual(model.predict.call_count, len(positions))
-        self.assertEqual(report["box_observations"], {"person": 8, "car": 8})
-        self.assertEqual(report["box_observations_by_source"], {"fondo+yolo": 8, "yolo": 8})
-        self.assertEqual(sum(row["count"] for row in report["crossings"]), 1)
+        self.assertEqual(report["box_observations"], {"person": len(positions), "car": len(positions)})
+        self.assertEqual(report["box_observations_by_source"], {"fondo+yolo": 14, "yolo": 34})
+        self.assertEqual([event["direction"] for event in crossings], ["neg_to_pos", "pos_to_neg"])
+        self.assertEqual(len({event["track_id"] for event in crossings}), 1)
 
     def test_rider_with_intermittent_wheels_does_not_add_a_pedestrian_crossing(self):
         scene = {

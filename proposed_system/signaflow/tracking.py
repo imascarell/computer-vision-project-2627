@@ -230,10 +230,23 @@ class Tracker:
         self._tracks = {}
         self._last_time = None
 
-    def update(self, boxes, time_s, frame):
-        """Return visible tracks and confirmed events for observed (x, y, width, height) boxes."""
+    def update_detections(self, detections, time_s, frame):
+        """Follow visible people across the frame and count inside the analysis area."""
+        boxes, countable = [], []
+        for item in detections:
+            eligible = item.get("trackable", True)
+            if item["label"] == "person" or (item["label"] == "candidate" and eligible):
+                boxes.append(item["box"])
+                countable.append(eligible)
+        return self.update(boxes, time_s, frame, countable=countable)
+
+    def update(self, boxes, time_s, frame, *, countable=None):
+        """Associate (x, y, width, height) boxes. Optional flags limit which may count."""
         if not isfinite(time_s) or time_s < 0:
             raise ValueError("time_s must be finite and nonnegative")
+        boxes = [tuple(map(int, box)) for box in boxes]
+        if countable is not None and len(countable) != len(boxes):
+            raise ValueError("Provide one counting flag per observed box.")
         if self._last_time is not None and time_s < self._last_time:
             self.reset()
         dt = time_s - self._last_time if self._last_time is not None else 0.0
@@ -243,7 +256,6 @@ class Tracker:
             for key, track in self._tracks.items()
             if time_s - track.last_seen <= self.max_gap + 1e-9
         }
-        boxes = [tuple(map(int, box)) for box in boxes]
         centres = [(x + w // 2, y + h // 2) for x, y, w, h in boxes]
         pairs = []
         for key, track in self._tracks.items():
@@ -292,7 +304,17 @@ class Tracker:
             track.box, track.centre, track.last_seen = box, centre, time_s
             track.trail.append(box_anchor(box, self.line_anchor))
             context = {"time_s": time_s, "frame": frame, "track_id": key}
-            events.extend(self._observe(track, previous, time_s, context))
+            if countable is None or countable[index]:
+                events.extend(self._observe(track, previous, time_s, context))
+            else:
+                # Seeing a person outside the counting area preserves their ID. Start a
+                # fresh crossing and zone history when their feet return to the area.
+                track._lines.clear()
+                track._zones.clear()
+                track._pavement = None
+                track._crossed_after_pavement = False
+                track._motion.clear()
+                track.state = "observed"
             visible.append(track)
         return visible, events
 

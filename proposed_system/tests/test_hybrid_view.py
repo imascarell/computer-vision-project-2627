@@ -45,16 +45,67 @@ class HybridViewTests(unittest.TestCase):
             self.assertGreaterEqual(y - height, 0)
             self.assertLessEqual(x + width, image.shape[1])
 
-    def test_person_and_classical_silhouette_keep_one_caption_each(self):
+    def test_ids_and_trails_only_appear_in_the_detail_view(self):
         image = np.zeros((260, 480, 3), np.uint8)
+        scene = {
+            "lines": [{"name": "lane_divider", "points": [[275, 80], [275, 150]]}],
+            "zones": [{"name": "sidewalk", "points": [[25, 45], [85, 45], [85, 85], [25, 85]]}],
+            "exclude": [[[20, 160], [45, 160], [45, 180], [20, 180]]],
+        }
         boxes = [(120, 100, 30, 75), (128, 100, 28, 76)]
-        detections = [{"box": b, "label": k} for b, k in zip(boxes, ["person", "candidate"])]
-        tracks = [Track(i, b, (b[0] + b[2] // 2, b[1] + b[3] // 2), 0) for i, b in enumerate(boxes)]
-        with patch.object(render, "label", wraps=render.label) as labels:
-            render.annotate(image, {"lines": []}, tracks, detections, {}, "hibrido", 0, 20, "")
-        captions = [call.args for call in labels.call_args_list if "#" in call.args[1]]
-        self.assertEqual([c[1] for c in captions], ["person #0 observed", "silhouette #1 observed"])
-        self.assertNotEqual(captions[0][2][1], captions[1][2][1])
+        detections = [
+            {"box": boxes[0], "label": "person", "trackable": False},
+            {"box": boxes[1], "label": "candidate"},
+        ]
+        tracks = [
+            Track(i, b, (b[0] + b[2] // 2, b[1] + b[3] // 2), 0) for i, b in enumerate(boxes)
+        ]
+        for track in tracks:
+            track.trail.extend([(380, 210), (382, 213)])
+        for details, expected in [
+            (False, ["person", "silhouette"]),
+            (True, ["person #0 observed", "silhouette #1 observed"]),
+        ]:
+            with (
+                self.subTest(details=details),
+                patch.object(render, "label", wraps=render.label) as labels,
+            ):
+                view = render.annotate(
+                    image, scene, tracks, detections, {}, "hibrido", 0, 20, "",
+                    details=details,
+                )
+                captions = [
+                    c.args for c in labels.call_args_list
+                    if c.args[1].startswith(("person", "silhouette"))
+                ]
+                self.assertEqual([c[1] for c in captions], expected)
+                self.assertNotEqual(captions[0][2][1], captions[1][2][1])
+                self.assertEqual(bool(view[213, 382].any()), details)
+                names = [c.args[1] for c in labels.call_args_list]
+                self.assertEqual("sidewalk" in names, details)
+                self.assertEqual(bool(view[70, 25].any()), details)
+                self.assertIn("lane divider", names)
+                self.assertIn("Excluded region", names)
+
+    def test_amber_distinguishes_weak_predictions_and_rider_identity_ties(self):
+        cases = [
+            ({"label": "car", "confidence": 0.38}, "car?", "car? 0.38", True),
+            ({"label": "car", "confidence": 0.50}, "car", "car 0.50", False),
+            ({"label": "bicycle", "confidence": 0.61}, "two-wheeler", "bicycle 0.61", False),
+            ({"label": "motorcycle", "rider": True, "confidence": 0.21},
+             "rider?", "rider (motorcycle? 0.21)", True),
+            ({"label": "person", "confidence": 0.92, "rider_ambiguous": True},
+             "person (rider?)", "person 0.92 (rider?)", True),
+            ({"label": "rider", "confidence": 0.87, "source": "yolo+memoria", "rider": True},
+             "rider", "rider (inferred)", False),
+            ({"label": "candidate", "confidence": None}, "silhouette", "silhouette", False),
+        ]
+        for detection, compact, full, uncertain in cases:
+            for details, expected in [(False, compact), (True, full)]:
+                with self.subTest(detection=detection, details=details):
+                    name, colour = render._detection_caption(detection, details)
+                    self.assertEqual(name, expected)
+                    self.assertEqual(colour == render._AMBER, uncertain)
 
     def test_montage_includes_classical_and_neural_stages(self):
         photo = np.zeros((96, 160, 3), np.uint8)

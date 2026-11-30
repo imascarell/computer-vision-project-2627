@@ -210,6 +210,40 @@ class GeometryTests(unittest.TestCase):
         points = [(30, 50), (38, 50)] + [None] * 7 + [(62, 50), (70, 50)]
         self.assertEqual(moves(follow(Tracker(scene()), points)), [])
 
+    def test_visible_person_keeps_id_outside_area_and_counts_after_returning(self):
+        config = scene()
+        config["zones"] = [
+            {"name": "west", "role": "sidewalk", "points": [[0, 0], [40, 0], [40, 99], [0, 99]]},
+            {"name": "east", "role": "sidewalk", "points": [[60, 0], [99, 0], [99, 99], [60, 99]]},
+        ]
+        tracker = Tracker(config)
+        # The person stays in view while going around the counting area. Only the
+        # subsequent return across the line should produce a crossing.
+        xs = [30, 34, 38, 45, 51, 56, 60, 64, 67, 70, 72, 70, 62, 55, 45, 39]
+        events = []
+        for i, x in enumerate(xs):
+            eligible = i < 2 or i >= 10
+            person = {"label": "person", "box": box(x), "trackable": eligible}
+            visible, observed = tracker.update_detections([person], i / 10, i)
+            self.assertEqual([track.id for track in visible], [1])
+            if i <= 11:
+                self.assertEqual(observed, [])
+            events.extend(observed)
+        self.assertEqual(moves(events), ["inbound"])
+        self.assertFalse(any(e["event_type"] == "sidewalk_trip" for e in events))
+
+    def test_only_people_can_keep_an_id_outside_the_counting_area(self):
+        detections = [
+            {"label": "person", "box": box(10), "trackable": False},
+            {"label": "rider", "box": box(20)},
+            {"label": "candidate", "box": box(30), "trackable": False},
+            {"label": "candidate", "box": box(40), "trackable": True},
+            {"label": "car", "box": box(50)},
+        ]
+        tracks, events = Tracker(scene()).update_detections(detections, 0.0, 0)
+        self.assertEqual([track.box for track in tracks], [box(10), box(40)])
+        self.assertEqual(events, [])
+
     def test_reset_keeps_ids_unique_and_prevents_crossing(self):
         tracker = Tracker(scene())
         follow(tracker, [(30, 50), (35, 50)])

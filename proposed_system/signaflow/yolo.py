@@ -103,16 +103,14 @@ def _box_iou(first, second):
     return intersection / (w * h + sw * sh - intersection)
 
 
-def _clear_match(scores):
-    """Return a box index only if it overlaps clearly more than the alternatives."""
+def _matching_boxes(scores):
+    """Return plausible matches, including near ties so the overlay can flag them."""
     if not scores:
-        return None
+        return []
     best_score = max(scores)
     if best_score < 0.35:
-        return None
-    # If two boxes are nearly tied, the rider's identity is ambiguous.
-    contenders = [index for index, score in enumerate(scores) if best_score - score < 0.12]
-    return contenders[0] if len(contenders) == 1 else None
+        return []
+    return [index for index, score in enumerate(scores) if best_score - score < 0.12]
 
 
 class RoadUserDetector:
@@ -155,26 +153,33 @@ class RoadUserDetector:
         )
         old = self.last_bodies if consecutive else []
         overlaps = [[_box_iou(box, item) for item in boxes] for box, _ in old]
+        next_matches = [_matching_boxes(row) for row in overlaps]
         updated = []
         for i, (body, box) in enumerate(zip(bodies, boxes)):
             confirmed_at = time_s if body.get("rider") else None
             if confirmed_at is None and old:
                 # Check the nearest match in both directions to avoid transferring
                 # the rider label to another person when their paths cross.
-                j = _clear_match([row[i] for row in overlaps])
-                if j is not None and old[j][1] is not None and _clear_match(overlaps[j]) == i:
-                    if time_s - old[j][1] <= self.rider_memory_s:
-                        confirmed_at = old[j][1]  # Only a vehicle detection renews the label.
-                        body.update(
-                            label="rider", rider=True, trackable=False, source="yolo+memoria"
-                        )
+                prior_matches = _matching_boxes([row[i] for row in overlaps])
+                for j in prior_matches:
+                    last_seen = old[j][1]
+                    if last_seen is None or time_s - last_seen > self.rider_memory_s:
+                        continue
+                    if i not in next_matches[j]:
+                        continue
+                    if len(prior_matches) == 1 and len(next_matches[j]) == 1:
+                        confirmed_at = last_seen  # Only a vehicle detection renews the label.
+                        body.update(label="rider", rider=True, trackable=False, source="yolo+memoria")
+                    else:
+                        body["rider_ambiguous"] = True
+                    break
             updated.append((box, confirmed_at))
         # Keep neighbouring people as possible competing matches only while a rider is in view.
         self.last_bodies = updated if any(stamp is not None for _, stamp in updated) else []
         self.last_body_time = time_s
 
-    def detect(self, frame, time_s):
-        """Predict six COCO classes on this frame and return diagnostic boxes in image coordinates."""
+    def detect(self, frame, time_s, *, diagnostic_images=True):
+        """Predict six COCO classes and optionally draw a diagnostic frame."""
         confidence = self.confidence
         rider_conf = self.vehicle_confidence
         options = {
@@ -193,7 +198,6 @@ class RoadUserDetector:
             self.device = "cpu"
             self.model.to("cpu")
             result = self.model.predict(frame, device="cpu", **options)[0]
-        canvas = frame.copy()
         detections = []
         for xyxy, cls, conf in zip(
             result.boxes.xyxy.tolist(), result.boxes.cls.tolist(), result.boxes.conf.tolist()
@@ -218,6 +222,9 @@ class RoadUserDetector:
         detections = _group_riders(detections, confidence)
         if self.rider_memory_s > 0:
             self._continue_riders(detections, time_s)
+        if not diagnostic_images:
+            return detections, None
+        canvas = frame.copy()
         for item in detections:
             x1, y1, w, h = item["box"]
             label = item["label"]

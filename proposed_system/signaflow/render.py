@@ -12,6 +12,9 @@ _CLASS_NAMES = {
 }
 
 _MODE_TITLES = {"background": "BACKGROUND | silhouettes", "hybrid": "BACKGROUND + YOLO"}
+_AMBER = (38, 191, 255)
+_SILHOUETTE = (209, 209, 209)
+_DISPLAY_CONFIDENCE = 0.50  # Changes the annotation only. Detection uses its own thresholds.
 
 # Scene files and exported reports may contain names from the original profiles.
 _DISPLAY_NAMES = {
@@ -72,6 +75,38 @@ def _object_labels(view, captions, scale):
         label(view, name, (placed[0], placed[1] + th), scale, colour)
 
 
+def _detection_caption(detection, details):
+    kind = detection["label"]
+    name = _CLASS_NAMES.get(kind, kind)
+    if kind in ("motorcycle", "bicycle", "rider"):
+        colour = (228, 153, 231)
+        if detection.get("rider"):
+            name = "rider"
+    elif kind == "person":
+        colour = (100, 242, 151)
+    elif kind == "candidate":
+        return name, _SILHOUETTE
+    else:
+        colour = (246, 184, 84)
+
+    # A remembered rider has a current body box but no current wheel detection.
+    if kind == "rider" and detection.get("source") == "yolo+memoria":
+        return ("rider (inferred)" if details else name), colour
+    score = detection.get("confidence")
+    if score is not None:
+        weak = score < _DISPLAY_CONFIDENCE
+        if weak:
+            name += "?"
+            colour = _AMBER
+        if details:
+            prediction = f"{kind}{'?' if weak else ''} {score:.2f}"
+            name = f"rider ({prediction})" if detection.get("rider") else prediction
+    if detection.get("rider_ambiguous"):
+        name += " (rider?)"
+        colour = _AMBER
+    return name, colour
+
+
 def annotate(
     frame,
     cfg,
@@ -84,65 +119,64 @@ def annotate(
     status,
     *,
     line_visibility=None,
+    details=False,
+    camera_fps=None,
 ):
     method = normalise_mode(method)
     view = frame.copy()
     h, w = view.shape[:2]
     scale = max(0.36, min(w / 1050, 0.8))
-    for zone in cfg.get("zones", []):
-        points = np.array(zone["points"], np.int32)
-        cv2.polylines(view, [points], True, (203, 159, 58), 1, cv2.LINE_AA)
-        p = points[np.argmin(points[:, 1])]
-        label(view, _display_name(zone["name"]), (int(p[0]) + 2, max(12, int(p[1]) - 3)), scale)
+    if details:
+        for zone in cfg.get("zones", []):
+            points = np.array(zone["points"], np.int32)
+            cv2.polylines(view, [points], True, (203, 159, 58), 1, cv2.LINE_AA)
+            p = points[np.argmin(points[:, 1])]
+            label(view, _display_name(zone["name"]), (int(p[0]) + 2, max(12, int(p[1]) - 3)), scale)
+    excluded = list(cfg.get("exclude", []))
     if method in ("background", "hybrid"):
-        for polygon in cfg.get("unobservable", []):
-            points = np.asarray(polygon, np.int32)
-            colour = (76, 121, 245)
-            cv2.polylines(view, [points], True, colour, 2, cv2.LINE_AA)
-            x, y, _, height = cv2.boundingRect(points)
-            label(view, "Excluded region", (x, min(h - 4, y + height)), scale, colour)
+        excluded.extend(cfg.get("unobservable", []))
+    for polygon in excluded:
+        points = np.asarray(polygon, np.int32)
+        colour = (76, 121, 245)
+        cv2.polylines(view, [points], True, colour, 2, cv2.LINE_AA)
+        x, y, _, height = cv2.boundingRect(points)
+        label(view, "Excluded region", (x, min(h - 4, y + height)), scale, colour)
     for line in cfg["lines"]:
         a, b = [tuple(p) for p in line["points"]]
         cv2.line(view, a, b, (58, 218, 255), 2, cv2.LINE_AA)
         label(view, _display_name(line["name"]), b, scale, (58, 218, 255))
     captions = []
+    track_boxes = {tuple(track.box) for track in tracks}
     tracked_labels = {}
     for d in detections:
-        kind = d["label"]
-        if kind in ("person", "candidate") and d.get("trackable", True):
-            tracked_labels[tuple(d["box"])] = kind
+        name, colour = _detection_caption(d, details)
+        if d["label"] in ("person", "candidate") and tuple(d["box"]) in track_boxes:
+            tracked_labels[tuple(d["box"])] = name, colour
             continue
         x, y, bw, bh = d["box"]
-        name = _CLASS_NAMES.get(kind, kind)
-        colour = (246, 184, 84)
-        if kind in ("motorcycle", "bicycle", "rider"):
-            colour = (66, 197, 255)
-            if d.get("rider"):
-                name = "rider"
-        elif kind == "person":
-            colour = (199, 214, 195)
         cv2.rectangle(view, (x, y), (x + bw - 1, y + bh - 1), colour, 2)
         captions.append((name, d["box"], colour))
     for track in tracks:
         x, y, bw, bh = track.box
-        colour = (100, 242, 151)
+        name, colour = tracked_labels.get(tuple(track.box), ("silhouette", _SILHOUETTE))
         cv2.rectangle(view, (x, y), (x + bw - 1, y + bh - 1), colour, 2)
-        cv2.polylines(view, [np.int32(list(track.trail))], False, colour, 1, cv2.LINE_AA)
-        if track.trail:
-            cv2.circle(view, track.trail[-1], 2, colour, -1)
-        name = f"#{track.id} {track.state}"
-        if method in ("hybrid", "yolo"):
-            kind = tracked_labels.get(tuple(track.box))
-            name = ("person " if kind == "person" else "silhouette ") + name
+        if details:
+            name += f" #{track.id} {track.state}"
+            if track.trail:
+                cv2.polylines(view, [np.int32(list(track.trail))], False, colour, 1, cv2.LINE_AA)
+                cv2.circle(view, track.trail[-1], 2, colour, -1)
         captions.append((name, track.box, colour))
     _object_labels(view, captions, min(scale, 0.62))
     mode_text = _MODE_TITLES.get(method, method.upper())
-    label(
-        view,
-        f"{mode_text}   {t:.2f} s   {processing_fps:.1f} FPS",
-        (6, int(24 * scale) + 5),
-        scale,
-    )
+    step = int(25 * scale) + 3
+    label(view, f"{mode_text}   {t:.2f} s", (6, step), scale)
+    rates = f"Analysis {processing_fps:.1f} FPS"
+    if camera_fps is not None:
+        camera_rate = f"{camera_fps:.1f}" if camera_fps > 0 else "--"
+        rates = f"Camera {camera_rate} FPS   |   {rates}"
+    (rate_width, _), _ = cv2.getTextSize(rates, cv2.FONT_HERSHEY_SIMPLEX, scale, 1)
+    rate_scale = scale * min(1.0, max(1, w - 12) / rate_width)
+    label(view, rates, (6, 2 * step), rate_scale)
     totals = []
     for (line, direction), n in counts.items():
         visibility = (line_visibility or {}).get(line, "full")
@@ -150,11 +184,10 @@ def annotate(
         if visibility == "partial":
             value += " (visible segment)"
         totals.append(f"{_display_name(line)} / {_display_name(direction)}  {value}")
-    step = int(25 * scale) + 3
     for i, value in enumerate(reversed(totals)):
         label(view, value, (6, h - 5 - i * step), scale)
     if status:
-        label(view, status, (6, 2 * step + 3), scale, (74, 198, 255))
+        label(view, status, (6, 3 * step), scale, (74, 198, 255))
     return view
 
 
