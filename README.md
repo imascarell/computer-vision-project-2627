@@ -148,21 +148,24 @@ python metricas.py        # lee results/intentos.csv y results/fps.csv
 | Tiempo medio de introducción | 8,3 s (mín 7,4, máx 10,0; n = 12) |
 | FPS medios | 24,5 (limitado por la cámara; procesado 3,1 ms/frame) |
 
-**v2 (6 clases, con puño).** Dataset de 240 muestras (40 por clase; tau = 0,544) y demo con `--half 14` (margen de piel más ancho: con 8 las sombras de la propia mano fragmentaban la máscara). El puño se grabó en una sola sesión y en el sitio donde se hizo la demo. La v1 (5 clases, tau 0,556) se conserva en `data/dataset_v1_5clases.npz` y `data/modelo_v1_5clases.npz`. Datos en `security/results/v2/`:
+**v2 (6 clases, con puño).** Dataset de 240 muestras (40 por clase; tau = 0,544) y demo con `--half 14` (margen de piel más ancho: con 8 las sombras de la propia mano fragmentaban la máscara). El puño se grabó en una sola sesión y en el sitio donde se hizo la demo. La v1 (5 clases, tau 0,556) se conserva en `data/dataset_v1_5clases.npz` y `data/modelo_v1_5clases.npz`. Las pruebas se grabaron el 1/12/2026 en dos series, cada una con su calibración (`b` y `p`). Datos en `security/results/v2/` (ficheros tal como los escribió la demo; las exclusiones se aplican al calcular y están en `security/results/v2/LEEME.md`):
 
-- `intentos_v2_serie.csv`: serie de 21 correctas + 18 incorrectas (de 12:25:11 a 12:37:56); `intentos_v2_serie_completo.csv` es el fichero sin filtrar, con los intentos de calentamiento.
-- `intentos_v2_correcciones.csv`: 10 intentos con CUBIL en los que se usó el puño al menos una vez.
+- `intentos_A.csv` y `fps_A.csv`: **serie A, sin puño.** 10 intentos con CUBIL y 10 con otras secuencias formadas con las 5 letras (LIBUC, UCBIL, CUBLI, BCULI, ILCUB, CBUIL, LCIUB, UBCLI, BILCU, CUIBL), alternando correctas e incorrectas para no activar el bloqueo.
+- `intentos_B.csv` y `fps_B.csv`: **serie B, corrección con puño.** 10 intentos con CUBIL en los que se metió un error a propósito (posición 1.ª a 4.ª; uno con dos errores), se borró con el puño y se terminó CUBIL. La posición de cada error no se registró en el CSV.
 
-| Métrica | v1 (5 clases) | v2 serie (6 clases) | v2 con corrección |
+| Métrica | v1 (5 clases) | v2 serie A (6 clases, sin puño) | v2 serie B (con corrección) |
 |---|---|---|---|
-| FRR | 0 / 12 = 0,0 % | 3 / 21 = 14,3 % (3 `TIMEOUT`: CUB, CU, CUI) | 0 / 10 = 0,0 % |
-| FAR | 0 / 12 = 0,0 % (cota ~25 %) | 0 / 18 = 0,0 % (cota ~17 %) | no se midió |
-| Tiempo medio | 8,3 s (n = 12) | 10,3 s (n = 18) | 15,6 s (mín 10,3, máx 34,7; n = 10) |
-| FPS medios | 24,5 | 24,5 (procesado 3,1 ms/frame) | 25,0 |
+| Intentos | 12 + 12 | 9 + 10 (un correcto excluido) | 10 |
+| FRR | 0 / 12 = 0,0 % | 0 / 9 = 0,0 % | 0 / 10 = 0,0 % |
+| FAR | 0 / 12 = 0,0 % (cota ~25 %) | 0 / 10 = 0,0 % (cota ~30 %) | no se midió |
+| Tiempo medio | 8,3 s (n = 12) | 8,2 s (mín 6,9, máx 15,6; n = 9) | 14,2 s (mín 10,2, máx 24,6; n = 10) |
+| Intentos con borrados > 0 sin querer | no existía el puño | 0 de 19 | 10 de 10 con borrado (12 borrados, todos intencionados) |
+| FPS medios | 24,5 | 25,0 (procesado 3,0 ms/frame; 1 ejecución) | 24,8 (24,5 y 25,0; 2 ejecuciones) |
 
-Cómo leer la tabla: las condiciones no son idénticas (otro tau, `--half 14`, otro día), así que la diferencia de FRR entre v1 y v2 no se puede atribuir al puño: los 3 fallos son `TIMEOUT` (el sistema no vio el siguiente signo en 5 s), no borrados indebidos ni confusiones con A. Con n = 12 y n = 21 la diferencia tampoco es estadísticamente fiable. La columna «con corrección» solo dice que, cuando el usuario se equivoca y borra, puede terminar la clave (10/10); no es un FRR comparable.
+Cómo leer la tabla: las condiciones no son idénticas (otro tau, `--half 14`, otro día) y las muestras son pequeñas (la cota del FAR con 0 errores es ~30 % con 10 intentos y ~25 % con 12), así que no se atribuye ninguna diferencia entre v1 y v2 al puño: en la serie A no hubo ningún fallo ni ningún `TIMEOUT`, y ningún borrado no deseado en 19 intentos. El tiempo de la serie B incluye el error, el borrado y la retirada de la mano, por lo que no es comparable con el de la serie A ni con el de la v1. La serie B solo dice que, cuando el usuario se equivoca y borra con el puño, termina la clave (10 de 10); no es un FRR comparable.
 
-**Criterio de exclusión.** Solo se descartaron intentos cuyo fallo fue del usuario (tecla equivocada, distracción, interrupción); los fallos del sistema cuentan. Del fichero de correcciones se eliminaron todas las filas registradas a las 12:44, 12:47 y 12:48 (pruebas y errores del usuario) y el intento de las 14:02:02 (`TIMEOUT` por distracción, secuencia `CUBI`). El intento de las 12:10:12 (etiquetado como incorrecto pero hecho con CUBIL) queda fuera de la serie, que empieza a las 12:25:11. Los datos sin filtrar de la serie están en `intentos_v2_serie_completo.csv`; las filas eliminadas de las correcciones no se conservaron, así que esa cifra no se puede recalcular contando todos los intentos.
+**Criterio de exclusión.** Solo cuentan como fallo del usuario los intentos que anotó con hora y motivo; todo lo demás, incluido un `TIMEOUT`, es fallo del sistema. En la serie A se excluyó 1 intento correcto (14:27:02): empezó una secuencia equivocada en una prueba `c` y la corrigió con el puño a propósito (anotado minutos después, no en el momento). Con ese intento incluido saldría FRR 0 / 10 y 8,7 s (n = 10). El primer intento (14:23:40, 15,6 s) no se excluye porque el usuario no recuerda qué pasó. En la serie B no se excluyó nada; `fps_B.csv` incluye una ejecución sin intentos (14:32:58, cerrada sin querer).
+
 ### Limitaciones
 
 - **Dependencia de la sesión:** el dataset hay que grabarlo con la luz, el fondo y la posición de cámara de uso. Con el modelo del aula sobre una grabación de casa se rechazó el 47 % de los frames, y entre dos grabaciones de casa cambió la postura de la I (el modelo de la primera rechazaba el 100 % de las I de la segunda).
@@ -170,7 +173,7 @@ Cómo leer la tabla: las condiciones no son idénticas (otro tau, `--half 14`, o
 - **Pareja crítica U↔I:** con los dos dedos de la U pegados la máscara parece una I (con un dataset anterior, en directo la U dio 72 %, 50 % y 100 % en tres intentos); en el dataset la U se graba con hueco visible entre los dedos. Subir tau empeora esta confusión.
 - **Bloqueo de 30 s:** tras 3 denegaciones seguidas el sistema se bloquea; un usuario legítimo que falle tres veces espera 30 s. En las pruebas no se activó porque se alternaron intentos correctos e incorrectos.
 - **Puño (v2):** (a) la I solo se reconoce bien en una postura (dedo índice fino y mano girada); de frente, o con el antebrazo entrando en diagonal, la máscara gana un lóbulo lateral y se rechaza (d = 0,636 > tau 0,544). Una I tomada por A borraría el signo anterior; no se observó en los 200 frames de `test_dia2`. (b) Las 40 muestras del puño son muy homogéneas y se grabaron en una única sesión; no hay prueba del puño con otra luz o en otro día. (c) Un puño en reposo dentro de la ROI borra la letra anterior. (d) El tau bajó de 0,556 a 0,544 y subió algo el rechazo (en `test_dia2`, 40,5 % frente a 34 %; la U se rechazó un 82,5 %). (e) Con `--half 14` el margen respecto a la pared blanca (Cr 128, Cb 126-127) es de solo 1 nivel: con una pared más amarillenta el filtro de piel dejaría de separar (la demo avisa).
-- **Muestra pequeña:** 12 + 12 intentos de una persona, con la mano derecha y manga larga. El FAR solo se prueba con secuencias de las 5 letras conocidas, que es lo que acepta el sistema. El tiempo medio depende del ritmo (~1 s por signo y ~1 s para retirar la mano).
+- **Muestra pequeña:** v1 con 12 + 12 intentos y v2 con 9 + 10 (serie A) y 10 de corrección (serie B), de una persona, con la mano derecha y manga larga. El FAR solo se prueba con secuencias de las 5 letras conocidas, que es lo que acepta el sistema. El tiempo medio depende del ritmo (~1 s por signo y ~1 s para retirar la mano).
 
 ### Figuras (fase 7)
 
@@ -244,5 +247,5 @@ Con `s` se guarda la imagen (solo si se detecta el tablero) en `calibration/imag
 | 3 | Features y registro de plantillas | Hecha (`security/data/dataset.npz`: 240 muestras, 40 por clase, las 5 letras + puño A, casa 3: portátil hacia la cortina, luz en la cara, ROI a la izquierda y exposición de la demo; los anteriores se conservan como `dataset_aula.npz` y `dataset_casa1.npz`) |
 | 4 | Clasificador k-NN | Hecha (HOG, k = 3, tau = P95 = 0,544 con 6 clases; 100 % en evaluación offline optimista, sin confusiones con A; `security/data/modelo.npz`) |
 | 5 | Integración | Hecha (CUBIL desbloquea en directo y CUBLI se deniega; ~25 FPS, 3-4 ms de procesado por frame) |
-| 6 | Pruebas y métricas | Hecha. v1: 12 + 12 intentos, FRR 0 %, FAR 0 %, 8,3 s. v2 (con puño): 21 + 18 intentos, FRR 14,3 %, FAR 0 %, 10,3 s; 10/10 correcciones con puño llegan a `GRANTED` |
+| 6 | Pruebas y métricas | Hecha. v1: 12 + 12 intentos, FRR 0 %, FAR 0 %, 8,3 s. v2 (con puño, regrabada el 1/12/2026): serie A 9 + 10 intentos, FRR 0 %, FAR 0 %, 8,2 s; serie B 10 de 10 correcciones con puño llegan a `GRANTED` |
 | 7 | Documentación | En curso (README, plan y figuras al día hasta la fase 6; faltan vídeo e informe) |
