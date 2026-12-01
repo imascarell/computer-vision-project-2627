@@ -76,7 +76,7 @@ Cámara → Undistort → ROI → YCrCb → Máscara (piel ∧ resta de fondo) �
 **Hecho cuando:** está la tabla de resultados para el informe.
 
 ### Fase 7 — Documentación
-- Figuras (hechas, en [`docs/figuras/`](figuras/), se regeneran con `python docs/figuras/generar_figuras.py`): diagrama de bloques, secuencia de transformaciones de la imagen, diagrama de estados, los 5 signos y matriz de confusión.
+- Figuras (hechas, en [`docs/figuras/`](figuras/), se regeneran con `python docs/figuras/generar_figuras.py`): diagrama de bloques, secuencia de transformaciones de la imagen, diagrama de estados, los 5 signos más el puño (A) y la matriz de confusión con 6 clases.
 - Sección de resultados (matriz de confusión, FRR/FAR, FPS).
 - Sección del sistema de seguridad en el README.
 - Grabación del tramo de desbloqueo para el vídeo demo.
@@ -120,4 +120,4 @@ Cámara → Undistort → ROI → YCrCb → Máscara (piel ∧ resta de fondo) �
 
 ## Estado
 
-Fases 0 a 6 hechas, incluida la v2 con puño (borrado del último signo) con las pruebas regrabadas el 1/12/2026. Fase 7: README y plan al día con la v2; pendientes regenerar las figuras con 6 clases, el vídeo y el informe. La marcha del proyecto está en la tabla de estado del [README](../README.md).
+Fases 0 a 6 hechas, incluida la v2 con puño (borrado del último signo) con las pruebas regrabadas el 1/12/2026. Fase 7: README y plan al día con la v2; figuras con 6 clases hechas; faltan el vídeo y el informe. La marcha del proyecto está en la tabla de estado del [README](../README.md).

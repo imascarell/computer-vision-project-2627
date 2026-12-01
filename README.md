@@ -185,7 +185,7 @@ Genera en `docs/figuras/` (necesita matplotlib además de `requirements.txt`; so
 
 - [`diagrama_bloques.png`](docs/figuras/diagrama_bloques.png): pipeline completo, de la cámara al veredicto.
 - [`secuencia_transformaciones.png`](docs/figuras/secuencia_transformaciones.png): los 7 pasos de la segmentación (letra C, captura de la fase 2).
-- [`letras_roi_mascara.png`](docs/figuras/letras_roi_mascara.png): las 5 letras con imagen de la ROI y máscara 64×64 (capturas de la fase 2) y el puño A solo con su máscara (del dataset; no hay captura de su ROI).
+- [`letras_roi_mascara.png`](docs/figuras/letras_roi_mascara.png): las 5 letras (capturas de la fase 2) y el puño A (captura `seg_08`, de la v2): ROI y máscara 64×64.
 - [`diagrama_estados.png`](docs/figuras/diagrama_estados.png): máquina de estados del decodificador (nivel clave y nivel signo).
 - [`matriz_confusion.png`](docs/figuras/matriz_confusion.png): evaluación offline anidada con las 6 clases (C U B I L + puño A), un bloque fuera, sin rechazo (240/240; optimista, una sola sesión).
 
@@ -248,4 +248,4 @@ Con `s` se guarda la imagen (solo si se detecta el tablero) en `calibration/imag
 | 4 | Clasificador k-NN | Hecha (HOG, k = 3, tau = P95 = 0,544 con 6 clases; 100 % en evaluación offline optimista, sin confusiones con A; `security/data/modelo.npz`) |
 | 5 | Integración | Hecha (CUBIL desbloquea en directo y CUBLI se deniega; ~25 FPS, 3-4 ms de procesado por frame) |
 | 6 | Pruebas y métricas | Hecha. v1: 12 + 12 intentos, FRR 0 %, FAR 0 %, 8,3 s. v2 (con puño, regrabada el 1/12/2026): serie A 9 + 10 intentos, FRR 0 %, FAR 0 %, 8,2 s; serie B 10 de 10 correcciones con puño llegan a `GRANTED` |
-| 7 | Documentación | En curso (README, plan y figuras al día hasta la fase 6; faltan vídeo e informe) |
+| 7 | Documentación | En curso (README, plan y figuras al día con la v2; faltan vídeo e informe) |
