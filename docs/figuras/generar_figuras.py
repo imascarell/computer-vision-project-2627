@@ -4,10 +4,10 @@
 # Necesita matplotlib ademas de los requisitos del proyecto.
 #   - diagrama_bloques.png            : pipeline completo
 #   - secuencia_transformaciones.png  : los 7 pasos de la segmentacion (letra C)
-#   - letras_roi_mascara.png          : las 5 letras, imagen de la ROI y mascara 64x64
+#   - letras_roi_mascara.png          : las 5 letras (ROI y mascara 64x64) + el puno A (solo mascara)
 #   - diagrama_estados.png            : maquina de estados del decodificador (dos niveles)
-#   - matriz_confusion.png            : evaluacion offline anidada (un bloque fuera)
-# Las imagenes salen de security/captures/ y la matriz de security/data/dataset.npz;
+#   - matriz_confusion.png            : evaluacion offline anidada (un bloque fuera), 6 clases
+# Las imagenes salen de security/captures/ (la mascara del puno y la matriz, de security/data/dataset.npz);
 # no se escribe nada fuera de docs/figuras/.
 
 import os
@@ -27,6 +27,7 @@ sys.path.insert(0, SEC)
 # captura seg_NN -> letra (comprobado mirando las imagenes de la ROI)
 LETRA_CAPTURA = {"C": 1, "I": 4, "L": 5, "B": 6, "U": 7}
 ORDEN = ["C", "U", "B", "I", "L"]
+ORDEN6 = ORDEN + ["A"]                     # A = puno (borra el ultimo signo)
 
 
 def caja(ax, x, y, w, h, texto, color="#dbe9f6", borde="#2b5d8a", fs=9):
@@ -112,8 +113,15 @@ def fig_secuencia():
     plt.close(fig)
 
 
+def mascara_puno():
+    """Mascara 64x64 del puno A mas cercana a la media de su clase (no hay captura de la ROI del puno)."""
+    d = np.load(os.path.join(SEC, "data", "dataset.npz"))
+    m = d["masks"][d["labels"] == "A"].astype(np.float32)
+    return m[np.argmin(((m - m.mean(axis=0)) ** 2).sum(axis=(1, 2)))].astype(np.uint8)
+
+
 def fig_letras():
-    fig, axs = plt.subplots(2, 5, figsize=(11, 4.6))
+    fig, axs = plt.subplots(2, 6, figsize=(13, 4.6))
     for j, letra in enumerate(ORDEN):
         n = LETRA_CAPTURA[letra]
         im, _ = leer(n, "01_roi")
@@ -121,12 +129,19 @@ def fig_letras():
         axs[0, j].set_title(letra, fontsize=12)
         m, _ = leer(n, "07_mascara64")
         axs[1, j].imshow(m, cmap="gray", vmin=0, vmax=255, interpolation="nearest")
-        for k in range(2):
+    # puno A: solo mascara (del dataset); no hay captura de su ROI
+    axs[0, 5].set_title("A (puno)", fontsize=12)
+    axs[0, 5].text(0.5, 0.5, "sin captura\nde la ROI", ha="center", va="center", fontsize=9,
+                   color="#666666", transform=axs[0, 5].transAxes)
+    axs[1, 5].imshow(mascara_puno(), cmap="gray", vmin=0, vmax=255, interpolation="nearest")
+    for k in range(2):
+        for j in range(6):
             axs[k, j].axis("off")
     axs[0, 0].text(-0.05, 0.5, "ROI", transform=axs[0, 0].transAxes, rotation=90, ha="right", va="center")
     axs[1, 0].text(-0.05, 0.5, "mascara 64x64", transform=axs[1, 0].transAxes, rotation=90,
                    ha="right", va="center")
-    fig.suptitle("Los 5 signos de la clave CUBIL (capturas de la fase 2)", fontsize=11)
+    fig.suptitle("Los 5 signos de la clave CUBIL (capturas de la fase 2) y el puno A, que borra "
+                 "(mascara del dataset)", fontsize=11)
     fig.savefig(os.path.join(HERE, "letras_roi_mascara.png"), dpi=150, bbox_inches="tight")
     plt.close(fig)
 
@@ -196,23 +211,24 @@ def fig_matriz():
         cfg, _ = ev.elegir(d, train)
         c = ev.ajustar(d, train, cfg)
         pred[test] = ev.predecir(c, d, test)[0]
-    cm = np.zeros((5, 5), int)
+    n = len(ORDEN6)
+    cm = np.zeros((n, n), int)
     for real, pr in zip(y, pred):
-        cm[ORDEN.index(real), ORDEN.index(pr)] += 1
+        cm[ORDEN6.index(real), ORDEN6.index(pr)] += 1
     print("matriz de confusion:\n", cm, " aciertos %d/%d" % (np.trace(cm), cm.sum()))
     fig, ax = plt.subplots(figsize=(5.2, 4.6))
     ax.imshow(cm, cmap="Blues", vmin=0, vmax=cm.sum(axis=1).max())
-    for i in range(5):
-        for j in range(5):
+    for i in range(n):
+        for j in range(n):
             ax.text(j, i, str(cm[i, j]), ha="center", va="center",
                     color="white" if cm[i, j] > 20 else "black", fontsize=11)
-    ax.set_xticks(range(5))
-    ax.set_xticklabels(ORDEN)
-    ax.set_yticks(range(5))
-    ax.set_yticklabels(ORDEN)
+    ax.set_xticks(range(n))
+    ax.set_xticklabels(ORDEN6)
+    ax.set_yticks(range(n))
+    ax.set_yticklabels(ORDEN6)
     ax.set_xlabel("letra predicha")
     ax.set_ylabel("letra real")
-    ax.set_title("Matriz de confusion (un bloque fuera, sin rechazo)\n%d/%d aciertos, una sola sesion: optimista"
+    ax.set_title("Matriz de confusion, 6 clases (un bloque fuera, sin rechazo)\n%d/%d aciertos, una sola sesion: optimista"
                  % (np.trace(cm), cm.sum()), fontsize=9)
     fig.savefig(os.path.join(HERE, "matriz_confusion.png"), dpi=150, bbox_inches="tight")
     plt.close(fig)

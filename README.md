@@ -185,9 +185,9 @@ Genera en `docs/figuras/` (necesita matplotlib además de `requirements.txt`; so
 
 - [`diagrama_bloques.png`](docs/figuras/diagrama_bloques.png): pipeline completo, de la cámara al veredicto.
 - [`secuencia_transformaciones.png`](docs/figuras/secuencia_transformaciones.png): los 7 pasos de la segmentación (letra C, captura de la fase 2).
-- [`letras_roi_mascara.png`](docs/figuras/letras_roi_mascara.png): las 5 letras, imagen de la ROI y máscara 64×64 (capturas de la fase 2).
+- [`letras_roi_mascara.png`](docs/figuras/letras_roi_mascara.png): las 5 letras con imagen de la ROI y máscara 64×64 (capturas de la fase 2) y el puño A solo con su máscara (del dataset; no hay captura de su ROI).
 - [`diagrama_estados.png`](docs/figuras/diagrama_estados.png): máquina de estados del decodificador (nivel clave y nivel signo).
-- [`matriz_confusion.png`](docs/figuras/matriz_confusion.png): evaluación offline anidada, un bloque fuera, sin rechazo (200/200; optimista, una sola sesión).
+- [`matriz_confusion.png`](docs/figuras/matriz_confusion.png): evaluación offline anidada con las 6 clases (C U B I L + puño A), un bloque fuera, sin rechazo (240/240; optimista, una sola sesión).
 
 ### Prueba del decodificador (sin cámara)
 
