@@ -6,16 +6,19 @@ The hybrid method combines foreground detection from a reference background with
 
 In hybrid and background modes, a new calibration samples the camera every two seconds for three minutes, collecting up to 90 frames. The median of these frames becomes the reference. With `--show`, inspect the preview before starting the count. Without `--show`, the application accepts the global median automatically.
 
+Add `--background-sample-seconds 1` to collect up to 180 frames over the same three minutes. A shorter interval can capture brief gaps in traffic. If a patch is still occupied in most samples, select clearer frames for that region with **R**.
+
 | Key in the background preview | Action |
 | --- | --- |
 | **Enter** | Accept the preview and start counting. |
+| **V** | Toggle the variation overlay. Stronger orange shows where more samples differ in brightness from the current estimate. |
 | **F** | Try OpenCV MOG2, a statistical background model, in regions that still use the global median. Its short history gives pavement revealed late in calibration a chance to appear in the estimate. |
 | **R** | Review each region. Press **A** or **D** to browse the samples and **Space** to mark or unmark a clear frame. **Enter** uses the median of the marked frames. **F** chooses MOG2 for that region, **G** uses the global median and **X** excludes the region. |
 | **H** | Drag a rectangle around a small patch that remained hidden. Press **Enter** to confirm or **C** to cancel. |
 | **U** | Restore the global median and clear manual exclusions. |
 | **Q** or **Esc** | Cancel before the count starts. |
 
-People waiting in one place or vehicles stopped in a queue can become part of the estimated background. If the surface was visible briefly, use **R** to select clear samples of that region. If a patch stayed hidden throughout sampling, use **H** or supply a clean reference of the same view and lighting with `--background "path/to/background.png"`. Exclusions affect the foreground mask and the area eligible for counting, and the run summary records them. A supplied reference skips sampling in hybrid and background modes. The YOLO-only and MOG2 modes start without the three-minute calibration.
+People waiting in one place or vehicles stopped in a queue can become part of the estimated background. The variation overlay can highlight wet-road reflections. A stationary object can stay unmarked if its brightness remains stable. If the surface was visible briefly, use **R** to select clear samples of that region. If a patch stayed hidden throughout sampling, use **H** or supply a clean reference of the same view and lighting with `--background "path/to/background.png"`. Exclusions affect the foreground mask and the area eligible for counting, and the run summary records them. A supplied reference skips sampling in hybrid and background modes. The YOLO-only and MOG2 modes start without the three-minute calibration.
 
 ## Read the live view
 
@@ -25,7 +28,7 @@ People waiting in one place or vehicles stopped in a queue can become part of th
 | **D** | Toggle track IDs, trajectories, available detection scores and scene regions. |
 | **Q** or **Esc** | Finish and save the run. |
 
-White pixels in the mask mark changes from the reference. A person standing still may still have a YOLO box even if their foreground mask is black. A `silhouette` is a foreground candidate with no YOLO score. Amber labels such as `car?` identify accepted YOLO detections with a score below 0.50. The 0.50 threshold affects the display. `person (rider?)` indicates an ambiguous association with a bicycle or motorcycle.
+White pixels in the mask mark changes from the reference. YOLO can show a person standing still even if their foreground mask is black. The standard hybrid view groups cars, buses and lorries under `vehicle`. Press **D** to see individual YOLO classes and silhouettes from the foreground mask. Amber labels such as `person?` identify accepted YOLO detections with a score below 0.50. `person (rider?)` indicates an ambiguous association with a bicycle or motorcycle.
 
 The yellow segment follows the lane divider and extends beyond the zebra crossing. The tracker estimates foot position from the bottom centre of the detection box. It counts a confirmed change of side within the eligible area. Use **D** to follow the same track ID on both sides. A person can remain visible outside the counting area. Returning to the area alone does not count as a crossing. Recognised riders are excluded from the pedestrian totals.
 
@@ -43,9 +46,10 @@ For a manual check, note the direction and approximate time of a visible pedestr
 
 - **Camera FPS** is the rate of incoming live frames. See `live.arrival_fps`.
 - **Analysis FPS** is the rate while the application detects, tracks and counts. See `analysis_fps`.
-- **Elapsed throughput** includes work such as frame acquisition and display. See `elapsed_fps` in the summary.
+- **System FPS** is the average number of frames the analysis loop completes per second, including time spent waiting for video, analysing frames, drawing the view and handling the controls. It appears after the first completed frame and is saved as `system_fps`.
+- The summary also retains `elapsed_fps`, which includes setup and cleanup around the loop.
 
-If capture is faster than processing, the live queue discards older frames to keep the view current. In a demonstration, label the source and analysis rates separately and report the device used. Live mode retains frames in memory and saves numeric results. File analysis can also write `anotado.mp4` and `montaje.jpg`.
+If capture is faster than processing, the live queue discards older frames to keep the view current. If the analysis window is waiting for new frames, it shows **Waiting for live video** on the last image. Press **Q** to finish and save the counts even while it is waiting. The summary records how often decoded frames arrived more than 0.9 seconds apart (`live.source_gaps`) and the longest measured interval (`live.max_source_interval_s`). Live mode retains frames in memory and saves numeric results. File analysis can also write `anotado.mp4` and `montaje.jpg`.
 
 ## Limitations
 
@@ -63,10 +67,10 @@ Use an authorised recording and a separate reference clip with the same view, re
 
 ```sh
 python -m proposed_system.signaflow reconstruct --video "path/to/reference-clip.mp4" --config proposed_system/configs/abbey_road.json --output output/reference
-python -m proposed_system.signaflow analyse --method hybrid --video "path/to/recording.mp4" --background output/reference/background.png --config proposed_system/configs/abbey_road.json --output output/recording
+python -m proposed_system.signaflow analyse --show --method hybrid --video "path/to/recording.mp4" --background output/reference/background.png --config proposed_system/configs/abbey_road.json --output output/recording
 ```
 
-Inspect `output/reference/background.png` before analysing the recording. Compare the resulting `eventos.csv` against your manual observations and inspect the annotated video. For a different fixed camera, prepare a configuration with its own image size, regions and counting line and pass it to both commands.
+Inspect `output/reference/background.png` before analysing the recording. Keep `--show` enabled to include **System FPS** in `output/recording/anotado.mp4`. Compare the resulting `eventos.csv` against your manual observations and inspect the annotated video. For a different fixed camera, prepare a configuration with its own image size, regions and counting line and pass it to both commands.
 
 ## Coursework and access adapter
 

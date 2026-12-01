@@ -81,12 +81,12 @@ python -m proposed_system.signaflow analyse --live --show --method hybrid --devi
 
 1. Allow three minutes for the camera to collect samples for the background.
 2. Inspect the preview. Press **Enter** to accept it, **F** to try OpenCV MOG2 or **R** to review individual areas. If a car or a person still covers part of the preview, see the [background controls](docs/ABBEY_ROAD.md#review-the-live-background).
-3. Check that the **SignaFlow** window shows the yellow counting line, detection boxes and the two FPS figures. Press **M** to toggle the foreground mask or **D** to inspect track IDs and trajectories.
+3. Check that the **SignaFlow** window shows the yellow counting line, detection boxes and the three FPS figures. Press **M** to toggle the foreground mask or **D** to inspect the individual classes, silhouettes and trajectories.
 4. Watch a pedestrian cross the line and check the counter for their direction. A quiet street can produce zero crossing events. Press **Q** or **Esc** to finish and open `output/abbey/resumen.json`. Use a different output path to keep earlier runs.
 
-**Camera FPS** is the rate of incoming live frames. **Analysis FPS** is the rate of detection, tracking and counting. Inspect those two numbers separately when checking the demo. The [operating guide](docs/ABBEY_ROAD.md) explains the display, the saved counts and how to run an authorised recording.
+**Camera FPS** is the rate of incoming live frames. **Analysis FPS** is the rate of detection, tracking and counting. **System FPS** is the overall rate you see in the window, including time spent waiting for the camera and drawing the results. The [operating guide](docs/ABBEY_ROAD.md) explains the display, the saved counts and how to run an authorised recording.
 
-For a bounded check, add `--max-frames 120` to the launch command. The application stops after analysing 120 frames following background preparation.
+Add `--background-sample-seconds 1` to sample once per second during the three-minute calibration. For a bounded check, add `--max-frames 120` to stop after analysing 120 frames following background preparation.
 
 ## Check the installation
 

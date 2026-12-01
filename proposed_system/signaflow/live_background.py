@@ -10,8 +10,10 @@ from .background import polygon_points, temporal_median
 from .detectors import SceneGuard
 
 
-# One GiB of native BGR samples holds 172 full HD frames. Composition uses extra memory.
-SAMPLE_MEMORY_BYTES = 1024**3
+# Keep 180 native BGR samples at Full HD within the raw sample budget.
+# Background composition uses additional memory.
+SAMPLE_MEMORY_MIB = 1152
+SAMPLE_MEMORY_BYTES = SAMPLE_MEMORY_MIB * 1024**2
 
 
 def collect_samples(frames, size, seconds, step, on_sample=None, *, scene_config=None):
@@ -27,7 +29,7 @@ def collect_samples(frames, size, seconds, step, on_sample=None, *, scene_config
     capacity = SAMPLE_MEMORY_BYTES // (3 * int(width) * int(height))
     if seconds / step > capacity:
         raise ValueError(
-            f"At {width}×{height}, 1 GiB holds {capacity} samples. "
+            f"At {width}×{height}, the {SAMPLE_MEMORY_MIB} MiB sample budget holds {capacity} samples. "
             "Increase the sampling interval or shorten the duration."
         )
     expected = math.ceil(seconds / step)

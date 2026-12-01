@@ -44,7 +44,7 @@ class LiveTests(unittest.TestCase):
         sessions = [MemoryDecoder(ppm(i)) for i in [20, 40]]
         with patch("proposed_system.signaflow.live._decoder", side_effect=sessions):
             stream = live_frames(
-                "https://example.org/stream", (2, 1), reconnects=1, max_frames=2, stats=stats
+                "https://example.org/stream", (2, 1), reconnects=1, max_frames=2, stats=stats, gap_s=5
             )
             with closing(stream):
                 first, second = list(stream)
@@ -52,6 +52,44 @@ class LiveTests(unittest.TestCase):
         self.assertTrue(second[2])
         self.assertGreater(second[1], first[1])
         self.assertEqual(stats["reconnects"], 1)
+        self.assertEqual(stats["discontinuities"], 1)
+        self.assertEqual(stats["source_gaps"], 0)
+        self.assertGreater(stats["max_source_interval_s"], 0)
+
+    def test_idle_poll_can_resume_or_stop_a_waiting_decoder(self):
+        resume, stop = Event(), Event()
+        frame = next(_frames(io.BytesIO(ppm(10))))
+        frames_seen = 0
+
+        def delayed_frames(_):
+            yield frame
+            if resume.wait(timeout=2):
+                yield frame
+            stop.wait(timeout=2)
+
+        def on_idle(seconds):
+            self.assertGreaterEqual(seconds, 0.1)
+            if frames_seen == 1:
+                resume.set()
+            return frames_seen == 2
+
+        stats = {}
+        with (
+            patch("proposed_system.signaflow.live._decoder", return_value=MemoryDecoder(b"")) as decoder,
+            patch("proposed_system.signaflow.live._frames", side_effect=delayed_frames),
+            patch("proposed_system.signaflow.live._stop", side_effect=lambda _: stop.set()),
+            closing(live_frames(stats=stats, on_idle=on_idle, gap_s=0.1)) as frames,
+        ):
+            self.assertFalse(next(frames)[2])
+            frames_seen = 1
+            self.assertTrue(next(frames)[2])
+            frames_seen = 2
+            self.assertIsNone(next(frames, None))
+        decoder.assert_called_once()
+        self.assertTrue(stop.is_set())
+        self.assertEqual(stats["source_gaps"], 1)
+        self.assertGreater(stats["max_source_interval_s"], 0.1)
+        self.assertEqual(stats["delivered"], 2)
 
     def test_initial_incompatible_resolution_reports_both_sizes(self):
         with patch("proposed_system.signaflow.live._decoder", return_value=MemoryDecoder(ppm(20))):
@@ -87,6 +125,49 @@ class LiveTests(unittest.TestCase):
 
 
 class LiveCountingTests(unittest.TestCase):
+    def test_quitting_during_live_wait_preserves_confirmed_crossing(self):
+        base = np.zeros((60, 90, 3), np.uint8)
+        positions = [12, 18, 28, 44, 56, 63]
+        closed = Event()
+
+        def stalled(*args, on_idle, **kwargs):
+            try:
+                self.assertFalse(on_idle(1.0))  # There is no window before the first frame.
+                for i, x in enumerate(positions):
+                    frame = base.copy()
+                    cv2.rectangle(frame, (x - 5, 20), (x + 5, 42), (220, 220, 220), -1)
+                    yield frame, i / 10, False
+                self.assertFalse(on_idle(1.0))  # Show the wait notice.
+                self.assertFalse(on_idle(1.2))  # Keep the notice without redrawing it.
+                self.assertTrue(on_idle(1.4))  # Quit while the source is still waiting.
+            finally:
+                closed.set()
+
+        scene = {"size": [90, 60], "lines": [{"name": "road", "points": [[40, 55], [40, 8]]}]}
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch("proposed_system.signaflow.live.live_frames", side_effect=stalled),
+            patch.object(cv2, "imshow") as display,
+            patch.object(cv2, "waitKey", side_effect=[-1] * (len(positions) + 2) + [ord("q")]),
+            patch.object(cv2, "getWindowProperty", return_value=1),
+            patch.object(cv2, "destroyAllWindows"),
+        ):
+            ref = Path(folder) / "base.png"
+            cv2.imwrite(str(ref), base)
+            output = Path(folder) / "output"
+            report = run_flow_analysis(
+                "source", scene, output, "background", background=ref, live=True, show=True
+            )
+            with (output / "eventos.csv").open() as file:
+                self.assertEqual([e["event_type"] for e in csv.DictReader(file)], ["crossing"])
+        main_views = [call.args[1] for call in display.call_args_list if call.args[0] == "SignaFlow"]
+        self.assertEqual(len(main_views), len(positions) + 1)
+        self.assertFalse(np.array_equal(main_views[-2], main_views[-1]))
+        self.assertTrue(closed.is_set())
+        self.assertTrue(report["stopped_early"])
+        self.assertEqual(report["frames"], len(positions))
+        self.assertNotIn("terminal_error", report["live"])
+
     def test_cli_preserves_events_on_live_resolution_change(self):
         base = np.zeros((60, 90, 3), np.uint8)
 

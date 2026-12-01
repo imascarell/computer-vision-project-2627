@@ -118,10 +118,12 @@ def _decoder(url, stack):
 
 
 def live_frames(
-    url=EARTHCAM, size=None, *, reconnects=2, max_frames=None, stats=None, gap_s=0.9, timeout_s=20
+    url=EARTHCAM, size=None, *, reconnects=2, max_frames=None, stats=None, gap_s=0.9,
+    timeout_s=20, on_idle=None,
 ):
     """Yield (native BGR frame, elapsed seconds, stream gap) and update stats in place.
 
+    While the queue is empty, on_idle(wait_seconds) can return true to stop capture.
     Close the generator to stop the decoder when analysis ends early.
     """
     if reconnects < 0 or (max_frames is not None and max_frames <= 0) or min(gap_s, timeout_s) <= 0:
@@ -136,9 +138,12 @@ def live_frames(
         arrival_fps=0.0,
         queue_capacity=2,
         discontinuities=0,
+        source_gaps=0,
+        max_source_interval_s=0.0,
     )
     started = time.monotonic()
     previous = None
+    previous_source_time = None
     active_seconds = 0.0
     arrival_intervals = 0
     last_error = ""
@@ -152,13 +157,18 @@ def live_frames(
             decoder = _decoder(url, stack)
 
             def read():
-                nonlocal active_seconds, arrival_intervals
+                nonlocal active_seconds, arrival_intervals, previous_source_time
                 last = None
                 try:
                     for frame in _frames(decoder.stdout):
                         if closing.is_set():
                             break
                         now = time.monotonic() - started
+                        if previous_source_time is not None:
+                            interval = now - previous_source_time
+                            stats["source_gaps"] += int(interval > gap_s)
+                            stats["max_source_interval_s"] = max(stats["max_source_interval_s"], interval)
+                        previous_source_time = now
                         if last is not None:
                             active_seconds += now - last
                             arrival_intervals += 1
@@ -189,6 +199,9 @@ def live_frames(
                     try:
                         frame, ts = pending.get(timeout=0.2)
                     except Empty:
+                        waiting_seconds = time.monotonic() - idle_since
+                        if on_idle is not None and on_idle(waiting_seconds):
+                            return
                         if completed.is_set():
                             last_error = (
                                 errors[0]
@@ -196,7 +209,7 @@ def live_frames(
                                 else "The stream ended or Streamlink/FFmpeg failed."
                             )
                             break
-                        if time.monotonic() - idle_since >= timeout_s:
+                        if waiting_seconds >= timeout_s:
                             last_error = "Timed out waiting for video frames."
                             break
                         continue

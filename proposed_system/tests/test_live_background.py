@@ -66,8 +66,8 @@ class CollectTests(unittest.TestCase):
             collect_samples(sustained, SIZE, 5, 1, scene_config=STATIC)
 
     def test_capacity_early_termination_and_resolution(self):
-        with self.assertRaisesRegex(ValueError, "172 samples"):
-            collect_samples([], (1920, 1080), 173, 1)
+        with self.assertRaisesRegex(ValueError, "194 samples"):
+            collect_samples([], (1920, 1080), 195, 1)
         with self.assertRaisesRegex(ValueError, "ended"):
             collect_samples([(frame(), 0, False)], SIZE, 3, 1)
         with self.assertRaisesRegex(ValueError, "resolution"):

@@ -21,7 +21,7 @@ class HybridLiveFlowTests(unittest.TestCase):
             "roi": [[2, 10], [75, 10], [75, 70], [2, 70]],
             "lines": [{"name": "paso", "points": [[40, 62], [40, 8]]}],
             "static_regions": [[[0, 0], [109, 0], [109, 8], [0, 8]]],
-            "background": {"live": {"seconds": 2, "sample_seconds": 1}},
+            "background": {"live": {"seconds": 2, "sample_seconds": 2}},
         }
         base = np.full((74, 110, 3), 50, np.uint8)
         # Stay visible beyond the counting region longer than the missing-track timeout.
@@ -53,12 +53,14 @@ class HybridLiveFlowTests(unittest.TestCase):
             patch("proposed_system.signaflow.analysis.load_yolo_model", return_value=model) as load_model,
             patch("proposed_system.signaflow.live.live_frames", side_effect=camera),
         ):
-            report = run_flow_analysis("camera", scene, folder, live=True)
+            report = run_flow_analysis("camera", scene, folder, live=True, background_sample_seconds=1)
             with (Path(folder) / "eventos.csv").open(newline="") as file:
                 crossings = [row for row in csv.DictReader(file) if row["event_type"] == "crossing"]
         load_model.assert_called_once()
         self.assertEqual(report["method"], "hibrido")
-        self.assertEqual(report["background_preparation"]["capture"]["sample_count"], 2)
+        capture = report["background_preparation"]["capture"]
+        self.assertEqual(capture["sample_seconds"], 1)
+        self.assertEqual(capture["sample_times_s"], [0, 1])
         self.assertEqual(model.predict.call_count, len(positions))
         self.assertEqual(report["box_observations"], {"person": len(positions), "car": len(positions)})
         self.assertEqual(report["box_observations_by_source"], {"fondo+yolo": 14, "yolo": 34})

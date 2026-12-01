@@ -43,6 +43,10 @@ def main():
     analysis.add_argument("--montage-at", "--montaje-en", dest="montage_s", type=float, default=3.0)
     analysis.add_argument("--live", "--directo", action="store_true")
     analysis.add_argument(
+        "--background-sample-seconds", type=float,
+        help="Seconds between samples when preparing a live background (default from the scene).",
+    )
+    analysis.add_argument(
         "--show",
         "--mostrar",
         action="store_true",
@@ -69,6 +73,7 @@ def main():
                 live=args.live,
                 max_frames=args.max_frames,
                 show=args.show,
+                background_sample_seconds=args.background_sample_seconds,
             )
     except KeyboardInterrupt:
         parser.exit(130, "Preparation interrupted.\n")

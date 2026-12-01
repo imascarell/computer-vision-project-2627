@@ -88,6 +88,8 @@ def _detection_caption(detection, details):
         return name, _SILHOUETTE
     else:
         colour = (246, 184, 84)
+        if not details and kind in ("car", "bus", "truck"):
+            return "vehicle", colour
 
     # A remembered rider has a current body box but no current wheel detection.
     if kind == "rider" and detection.get("source") == "yolo+memoria":
@@ -121,6 +123,7 @@ def annotate(
     line_visibility=None,
     details=False,
     camera_fps=None,
+    system_fps=None,
 ):
     method = normalise_mode(method)
     view = frame.copy()
@@ -146,9 +149,12 @@ def annotate(
         cv2.line(view, a, b, (58, 218, 255), 2, cv2.LINE_AA)
         label(view, _display_name(line["name"]), b, scale, (58, 218, 255))
     captions = []
+    show_silhouettes = details or method != "hybrid"
     track_boxes = {tuple(track.box) for track in tracks}
     tracked_labels = {}
     for d in detections:
+        if d["label"] == "candidate" and not show_silhouettes:
+            continue
         name, colour = _detection_caption(d, details)
         if d["label"] in ("person", "candidate") and tuple(d["box"]) in track_boxes:
             tracked_labels[tuple(d["box"])] = name, colour
@@ -158,7 +164,10 @@ def annotate(
         captions.append((name, d["box"], colour))
     for track in tracks:
         x, y, bw, bh = track.box
-        name, colour = tracked_labels.get(tuple(track.box), ("silhouette", _SILHOUETTE))
+        caption = tracked_labels.get(tuple(track.box))
+        if caption is None and not show_silhouettes:
+            continue
+        name, colour = caption or ("silhouette", _SILHOUETTE)
         cv2.rectangle(view, (x, y), (x + bw - 1, y + bh - 1), colour, 2)
         if details:
             name += f" #{track.id} {track.state}"
@@ -166,6 +175,8 @@ def annotate(
                 cv2.polylines(view, [np.int32(list(track.trail))], False, colour, 1, cv2.LINE_AA)
                 cv2.circle(view, track.trail[-1], 2, colour, -1)
         captions.append((name, track.box, colour))
+    # YOLO's confidence order can change even for stationary objects.
+    captions.sort(key=lambda caption: (caption[1][0], caption[1][1]))
     _object_labels(view, captions, min(scale, 0.62))
     mode_text = _MODE_TITLES.get(method, method.upper())
     step = int(25 * scale) + 3
@@ -174,6 +185,9 @@ def annotate(
     if camera_fps is not None:
         camera_rate = f"{camera_fps:.1f}" if camera_fps > 0 else "--"
         rates = f"Camera {camera_rate} FPS   |   {rates}"
+    if system_fps is not None:
+        system_rate = f"{system_fps:.1f}" if system_fps > 0 else "--"
+        rates += f"   |   System {system_rate} FPS"
     (rate_width, _), _ = cv2.getTextSize(rates, cv2.FONT_HERSHEY_SIMPLEX, scale, 1)
     rate_scale = scale * min(1.0, max(1, w - 12) / rate_width)
     label(view, rates, (6, 2 * step), rate_scale)

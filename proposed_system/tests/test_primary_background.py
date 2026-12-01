@@ -45,7 +45,10 @@ class PrimaryLiveBackgroundTests(unittest.TestCase):
             yield frame, 8.1 + i / 10, False
 
     def test_reviewed_reference_counts_only_subsequent_frames(self):
-        def inspect(samples, times, regions, simple, compose):
+        self.scene.setdefault("detector", {})["diff_threshold"] = 35
+
+        def inspect(samples, times, regions, simple, compose, *, change_threshold):
+            self.assertEqual(change_threshold, 35)
             self.assertEqual(times, [0, 1, 2])
             self.assertEqual(simple[30, 10, 0], 220)
             reference, hidden, record = compose({"acera": [2], "tapado": None})
@@ -108,7 +111,7 @@ class PrimaryLiveBackgroundTests(unittest.TestCase):
             patch("proposed_system.signaflow.live.live_frames", side_effect=self.source),
             patch(
                 "proposed_system.signaflow.background_review.review_reference",
-                side_effect=lambda samples, times, regions, simple, compose: compose(
+                side_effect=lambda samples, times, regions, simple, compose, **kwargs: compose(
                     {"roadworks": None}
                 ),
             ),

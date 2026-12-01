@@ -139,12 +139,27 @@ def _select_hidden_patch(image):
     return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
 
 
-def review_reference(samples, times, regions, simple, on_compose):
+def _variation_overlay(samples, reference, threshold):
+    """Tint pixels according to how often their brightness differs from the reference."""
+    grey = cv2.cvtColor(reference, cv2.COLOR_BGR2GRAY)
+    changes = np.zeros(grey.shape, np.float32)
+    for frame in samples:
+        difference = cv2.absdiff(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), grey)
+        changes += difference > threshold
+    opacity = changes[..., None] * (0.85 / len(samples))
+    base = reference.astype(np.float32)
+    orange = np.array([35, 135, 255], dtype=np.float32)
+    return np.rint(base + opacity * (orange - base)).astype(np.uint8)
+
+
+def review_reference(samples, times, regions, simple, on_compose, *, change_threshold=30):
     """Preview an estimate, optionally change the method per region, then accept it."""
     outlines = [(r["name"], np.asarray(r["polygon"], np.int32)) for r in regions]
     selections = {}
     patches = []
     result = None
+    show_variation = False
+    variation_reference = variation_view = None
     cv2.namedWindow(_WINDOW, cv2.WINDOW_AUTOSIZE)
     try:
         while True:
@@ -154,21 +169,28 @@ def review_reference(samples, times, regions, simple, on_compose):
                 (f"Hidden {i + 1}", np.int32(points)) for i, points in enumerate(patches)
             ]
             excluded.extend(name for name, _ in patch_outlines)
+            preview_name = "Variation preview" if show_variation else "Background preview"
             title = (
-                f"Background preview  |  {len(samples)} samples  |  "
+                f"{preview_name}  |  {len(samples)} samples  |  "
                 f"MOG2 regions: {adaptive}  |  Excluded: {len(excluded)}"
             )
             hints = [
-                "H mark hidden area   U reset   Enter accept and start counting   Q quit",
+                "V toggle variation   H mark hidden area",
             ]
             if regions:
                 hints = [
-                    "Still objects can remain in both estimates. Use H to exclude just the surface that stayed hidden.",
-                    "F try OpenCV MOG2 in global-median regions   R review regions   H mark hidden area",
-                    "U reset to global median and clear exclusions   Enter accept and start counting   Q quit",
+                    "V toggle variation   F try MOG2   R review regions   H mark hidden area",
                 ]
+            hints.append("U reset   Enter accept and start counting   Q quit")
             current = simple if result is None else result[0]
-            view = _panel(current, outlines + patch_outlines, title, hints, excluded=excluded)
+            preview = current
+            if show_variation:
+                hints.insert(0, "Stronger orange means more samples differ in brightness from this estimate.")
+                if variation_reference is not current:
+                    variation_view = _variation_overlay(samples, current, change_threshold)
+                    variation_reference = current
+                preview = variation_view
+            view = _panel(preview, outlines + patch_outlines, title, hints, excluded=excluded)
             key = _key(view)
             if key in _ENTER:
                 if result is None:
@@ -181,6 +203,8 @@ def review_reference(samples, times, regions, simple, on_compose):
                 patch = _select_hidden_patch(current)
                 if patch is not None:
                     patches.append(patch)
+            elif key == ord("v"):
+                show_variation = not show_variation
             elif key == ord("u"):
                 selections.clear()
                 patches.clear()

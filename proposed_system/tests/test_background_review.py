@@ -4,7 +4,11 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-from proposed_system.signaflow.background_review import _select_hidden_patch, review_reference
+from proposed_system.signaflow.background_review import (
+    _select_hidden_patch,
+    _variation_overlay,
+    review_reference,
+)
 
 
 class BackgroundReviewTests(unittest.TestCase):
@@ -37,6 +41,32 @@ class BackgroundReviewTests(unittest.TestCase):
         self.assertIs(self.review("\r"), self.result)
         self.compose.assert_called_once_with({})
         self.destroy.assert_called_once()
+
+    def test_variation_shows_frequent_changes_and_leaves_static_pixels_untinted(self):
+        reference = np.full((24, 40, 3), 50, np.uint8)
+        reference[4:8, 4:8] = 160  # A parked object visible in every sample.
+        samples = [reference.copy() for _ in range(4)]
+        for sample in samples[:3]:
+            sample[12:16, 20:24] = 190  # Repeated bright reflections.
+        samples[0][12:16, 25:29] = 190
+        for sample in samples:
+            sample[12:16, 30:34] = 74  # Below the brightness threshold.
+
+        overlay = _variation_overlay(samples, reference, 30)
+
+        np.testing.assert_array_equal(overlay[6, 6], reference[6, 6])
+        self.assertGreater(int(overlay[14, 22, 2]), int(overlay[14, 27, 2]))
+        self.assertGreater(int(overlay[14, 27, 2]), int(reference[14, 27, 2]))
+        np.testing.assert_array_equal(overlay[14, 32], reference[14, 32])
+
+    def test_variation_switch_preserves_the_reference_accepted_for_counting(self):
+        self.images[2][:] = 100
+        self.assertIs(self.review("vvv\r"), self.result)
+        previews = [call.args[1][:480] for call in self.show.call_args_list]
+        np.testing.assert_array_equal(previews[0], previews[2])
+        np.testing.assert_array_equal(previews[1], previews[3])
+        self.assertFalse(np.array_equal(previews[0], previews[1]))
+        self.compose.assert_called_once_with({})
 
     def test_select_nonconsecutive_frames_exclude_and_preview_before_accept(self):
         self.assertIs(self.review("r dd \rx\r"), self.result)

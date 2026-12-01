@@ -21,7 +21,7 @@ from . import background_review, live as live_capture
 from .background import polygon_points
 from .detectors import Detector, SceneGuard, load_yolo_model, normalise_mode
 from .live_background import collect_samples, compose_reference
-from .render import annotate, foreground_panel, montage
+from .render import annotate, foreground_panel, label, montage
 from .tracking import Tracker
 
 EVENT_FIELDS = ["time_s", "frame", "track_id", "event_type", "line_or_zone", "direction"]
@@ -52,14 +52,15 @@ def _offset_diagnostic_window():
         pass  # Some window managers control placement.
 
 
-def _read_controls(method, diagnostics_visible, details):
+def _read_controls(method, diagnostics_visible, details, *, waiting=False):
     key = cv2.waitKey(1) & 0xFF
     if key in (27, ord("q"), ord("Q")) or not _window_visible("SignaFlow"):
         return True, diagnostics_visible, details
-    if diagnostics_visible and not _window_visible(DIAGNOSTIC_WINDOW):
+    mask_open = diagnostics_visible and _window_visible(DIAGNOSTIC_WINDOW)
+    if diagnostics_visible and not waiting and not mask_open:
         diagnostics_visible = False
     if method != "yolo" and key in (ord("m"), ord("M")):
-        if diagnostics_visible:
+        if mask_open:
             cv2.destroyWindow(DIAGNOSTIC_WINDOW)
         diagnostics_visible = not diagnostics_visible
     if key in (ord("d"), ord("D")):
@@ -193,10 +194,10 @@ def _scratch(output):
         )
 
 
-def _prepare_live_background(frames, cfg, show):
+def _prepare_live_background(frames, cfg, show, sample_seconds=None):
     settings = cfg.get("background", {}).get("live", {})
     seconds = settings.get("seconds", 180)
-    step = settings.get("sample_seconds", 2)
+    step = settings.get("sample_seconds", 2) if sample_seconds is None else sample_seconds
     regions = settings.get("regions", [])
     window = "SignaFlow - Background preparation"
     window_created = False
@@ -250,7 +251,8 @@ def _prepare_live_background(frames, cfg, show):
             return compose_reference(samples, times, regions, selections, simple=reference)
 
         reference, hidden, composition = background_review.review_reference(
-            samples, times, regions, reference, apply_selection
+            samples, times, regions, reference, apply_selection,
+            change_threshold=cfg.get("detector", {}).get("diff_threshold", 30),
         )
     return (
         reference,
@@ -278,6 +280,7 @@ def run_flow_analysis(
     live=False,
     max_frames=None,
     show=False,
+    background_sample_seconds=None,
 ):
     """Write events and interval counts. Live capture stores only numeric results and metadata."""
     cfg = read_config(config)
@@ -301,6 +304,11 @@ def run_flow_analysis(
             raise ValueError(f"Cannot read the reference image {background}.")
     uses_reference = method in ("background", "hybrid")
     prepare = live and uses_reference and reference is None
+    if background_sample_seconds is not None:
+        if not math.isfinite(background_sample_seconds) or background_sample_seconds <= 0:
+            raise ValueError("The background sampling interval must be positive and finite.")
+        if not prepare:
+            raise ValueError("A background sampling interval requires live background preparation.")
     # Load optional weights before the user waits for the calibration period.
     model = load_yolo_model(weights) if prepare and method == "hybrid" else None
     preparation = None
@@ -319,6 +327,23 @@ def run_flow_analysis(
     measured, captured_s, processed, pauses = 0.0, 0.0, 0, 0
     last_t, snap, rate, interrupted = 0.0, None, None, False
     clock = perf_counter()
+    showing_wait = False
+
+    def wait_for_live_frame(seconds):
+        nonlocal interrupted, showing_wait, diagnostics_visible, details
+        if not processed:
+            return False  # The main window has not opened yet.
+        interrupted, diagnostics_visible, details = _read_controls(
+            method, diagnostics_visible, details, waiting=True
+        )
+        if not interrupted and seconds >= 0.9 and not showing_wait:
+            waiting_view = view.copy()
+            baseline = min(waiting_view.shape[0] - 5, 96)
+            label(waiting_view, "Waiting for live video", (6, baseline), 0.65, (74, 198, 255))
+            cv2.imshow("SignaFlow", waiting_view)
+            showing_wait = True
+        return interrupted
+
     with _scratch(output) as work:
         if live and any((output / f).exists() for f in ("anotado.mp4", "montaje.jpg")):
             raise ValueError("Choose a live output folder without an existing video or montage.")
@@ -330,10 +355,13 @@ def run_flow_analysis(
                     tuple(cfg["size"]),
                     stats=live_stats,
                     max_frames=None if prepare else max_frames,
+                    on_idle=wait_for_live_frame if show else None,
                 )
                 frames = stack.enter_context(closing(stream))
                 if prepare:
-                    reference, hidden, preparation = _prepare_live_background(frames, cfg, show)
+                    reference, hidden, preparation = _prepare_live_background(
+                        frames, cfg, show, background_sample_seconds
+                    )
                     cfg = {**cfg, "unobservable": [*cfg.get("unobservable", []), *hidden]}
                     clock = perf_counter()
                     print(
@@ -358,6 +386,7 @@ def run_flow_analysis(
                 mask_hint = " M toggles the background and mask." if diagnostics_visible else ""
                 print(f"D toggles tracking details.{mask_hint} Press Q or Esc to stop.", file=sys.stderr)
             was_valid = True
+            loop_started = perf_counter()
             try:
                 while max_frames is None or processed < max_frames:
                     before = perf_counter()
@@ -366,6 +395,7 @@ def run_flow_analysis(
                         if item is None:
                             break
                         frame, t, gap = item
+                        showing_wait = False
                         if (frame.shape[1], frame.shape[0]) != tuple(cfg["size"]):
                             raise ValueError(
                                 f"Expected frame size {cfg['size']}, received {list(frame.shape[1::-1])}."
@@ -429,6 +459,8 @@ def run_flow_analysis(
                             line_visibility=tracker.line_visibility,
                             details=details,
                             camera_fps=live_stats.get("arrival_fps", 0.0) if live else None,
+                            # The current frame still needs to be drawn and displayed.
+                            system_fps=processed / max(before - loop_started, 1e-9) if show else None,
                         )
                         if writer is not None:
                             writer.write(view)
@@ -461,12 +493,14 @@ def run_flow_analysis(
                         interrupted, diagnostics_visible, details = _read_controls(
                             method, diagnostics_visible, details
                         )
-                        if interrupted:
-                            break
+                    if interrupted:
+                        break
             except KeyboardInterrupt:
                 interrupted = True
             if processed == 0:
                 raise ValueError("The source supplied no frames.")
+            # A final wait may end in a quit or a disconnect without yielding another frame.
+            system_fps = processed / max(perf_counter() - loop_started, 1e-9)
             if writer is not None and snap is not None:
                 orig, stages, view, number = snapshot
                 if not cv2.imwrite(
@@ -497,6 +531,7 @@ def run_flow_analysis(
             "playback_fps": rate,
             "analysis_fps": processed / max(measured, 1e-9),
             "analysis_s": measured,
+            "system_fps": system_fps,
             "elapsed_fps": processed / max(elapsed, 1e-9),
             "wall_s": elapsed,
             "capture_wait_s": captured_s,

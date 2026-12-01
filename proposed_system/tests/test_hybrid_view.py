@@ -29,7 +29,7 @@ class HybridViewTests(unittest.TestCase):
         with patch.object(render, "label", wraps=render.label) as labels:
             shown = render.annotate(image, scene, [], detections, {}, "hibrido", 1.0, 25.0, "")
         names = [c.args[1] for c in labels.call_args_list]
-        self.assertIn("car", names)
+        self.assertIn("vehicle", names)
         riders = [c for c in labels.call_args_list if c.args[1] == "rider"]
         self.assertEqual(len(riders), 3)
         self.assertEqual(len({c.args[4] for c in riders}), 1)
@@ -56,6 +56,7 @@ class HybridViewTests(unittest.TestCase):
         detections = [
             {"box": boxes[0], "label": "person", "trackable": False},
             {"box": boxes[1], "label": "candidate"},
+            {"box": (420, 105, 20, 45), "label": "candidate"},
         ]
         tracks = [
             Track(i, b, (b[0] + b[2] // 2, b[1] + b[3] // 2), 0) for i, b in enumerate(boxes)
@@ -63,8 +64,8 @@ class HybridViewTests(unittest.TestCase):
         for track in tracks:
             track.trail.extend([(380, 210), (382, 213)])
         for details, expected in [
-            (False, ["person", "silhouette"]),
-            (True, ["person #0 observed", "silhouette #1 observed"]),
+            (False, ["person"]),
+            (True, ["person #0 observed", "silhouette #1 observed", "silhouette"]),
         ]:
             with (
                 self.subTest(details=details),
@@ -79,7 +80,10 @@ class HybridViewTests(unittest.TestCase):
                     if c.args[1].startswith(("person", "silhouette"))
                 ]
                 self.assertEqual([c[1] for c in captions], expected)
-                self.assertNotEqual(captions[0][2][1], captions[1][2][1])
+                if details:
+                    self.assertNotEqual(captions[0][2][1], captions[1][2][1])
+                self.assertEqual(bool(view[175, 155].any()), details)
+                self.assertEqual(bool(view[149, 439].any()), details)
                 self.assertEqual(bool(view[213, 382].any()), details)
                 names = [c.args[1] for c in labels.call_args_list]
                 self.assertEqual("sidewalk" in names, details)
@@ -89,23 +93,24 @@ class HybridViewTests(unittest.TestCase):
 
     def test_amber_distinguishes_weak_predictions_and_rider_identity_ties(self):
         cases = [
-            ({"label": "car", "confidence": 0.38}, "car?", "car? 0.38", True),
-            ({"label": "car", "confidence": 0.50}, "car", "car 0.50", False),
-            ({"label": "bicycle", "confidence": 0.61}, "two-wheeler", "bicycle 0.61", False),
+            ({"label": "car", "confidence": 0.38}, "vehicle", "car? 0.38", (False, True)),
+            ({"label": "bus", "confidence": 0.50}, "vehicle", "bus 0.50", (False, False)),
+            ({"label": "truck", "confidence": 0.43}, "vehicle", "truck? 0.43", (False, True)),
+            ({"label": "bicycle", "confidence": 0.61}, "two-wheeler", "bicycle 0.61", (False, False)),
             ({"label": "motorcycle", "rider": True, "confidence": 0.21},
-             "rider?", "rider (motorcycle? 0.21)", True),
+             "rider?", "rider (motorcycle? 0.21)", (True, True)),
             ({"label": "person", "confidence": 0.92, "rider_ambiguous": True},
-             "person (rider?)", "person 0.92 (rider?)", True),
+             "person (rider?)", "person 0.92 (rider?)", (True, True)),
             ({"label": "rider", "confidence": 0.87, "source": "yolo+memoria", "rider": True},
-             "rider", "rider (inferred)", False),
-            ({"label": "candidate", "confidence": None}, "silhouette", "silhouette", False),
+             "rider", "rider (inferred)", (False, False)),
+            ({"label": "candidate", "confidence": None}, "silhouette", "silhouette", (False, False)),
         ]
         for detection, compact, full, uncertain in cases:
             for details, expected in [(False, compact), (True, full)]:
                 with self.subTest(detection=detection, details=details):
                     name, colour = render._detection_caption(detection, details)
                     self.assertEqual(name, expected)
-                    self.assertEqual(colour == render._AMBER, uncertain)
+                    self.assertEqual(colour == render._AMBER, uncertain[details])
 
     def test_montage_includes_classical_and_neural_stages(self):
         photo = np.zeros((96, 160, 3), np.uint8)

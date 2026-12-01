@@ -88,31 +88,63 @@ class DiagnosticViewTests(unittest.TestCase):
             patch.object(cv2, "getWindowProperty", return_value=1),
             patch.object(cv2, "destroyAllWindows"),
         ):
-            run_flow_analysis("stream", self.scene, folder, "mog2", live=True, show=True)
+            report = run_flow_analysis("stream", self.scene, folder, "mog2", live=True, show=True)
             background, mask, _, status = panel.call_args.args
             self.assertEqual(background.shape, self.reference.shape)
             self.assertEqual(mask.shape, self.reference.shape[:2])
             self.assertIn("MOG2", status)
+            self.assertTrue(report["stopped_early"])
+            self.assertGreater(report["system_fps"], 0)
 
     def test_yolo_toggles_tracking_details_without_opening_the_mask_window(self):
+        clock = 0.0
+        keys = iter([ord("D"), ord("d"), ord("M")])
+
+        def advance(seconds):
+            nonlocal clock
+            clock += seconds
+
+        def timed_source(*args, **kwargs):
+            for frame in self.source(*args, **kwargs):
+                advance(0.125)
+                yield frame
+            advance(1.0)  # The source takes another second to signal its end.
+
+        def detect(*args, **kwargs):
+            advance(0.125)
+            return [], {}
+
+        def read_key(*args):
+            advance(0.5)
+            return next(keys)
+
         with (
             tempfile.TemporaryDirectory() as folder,
-            patch("proposed_system.signaflow.live.live_frames", side_effect=self.source),
+            patch("proposed_system.signaflow.live.live_frames", side_effect=timed_source),
+            patch("proposed_system.signaflow.analysis.perf_counter", side_effect=lambda: clock),
             patch("proposed_system.signaflow.analysis.Detector") as detector,
             patch("proposed_system.signaflow.analysis.annotate", wraps=annotate) as annotation,
             patch("proposed_system.signaflow.render.label") as labels,
-            patch.object(cv2, "imshow") as display,
-            patch.object(cv2, "waitKey", side_effect=[ord("D"), ord("d"), ord("M")]),
+            patch.object(cv2, "imshow", side_effect=lambda *_: advance(0.25)) as display,
+            patch.object(cv2, "waitKey", side_effect=read_key),
             patch.object(cv2, "getWindowProperty", return_value=1),
-            patch.object(cv2, "destroyAllWindows"),
+            patch.object(cv2, "destroyAllWindows", side_effect=lambda: advance(1.0)),
         ):
-            detector.return_value.detect.return_value = [], {}
+            detector.return_value.detect.side_effect = detect
             detector.return_value.device = "cpu"
             detector.return_value.fallback_reason = None
-            run_flow_analysis("stream", self.scene, folder, "yolo", live=True, show=True)
+            report = run_flow_analysis("stream", self.scene, folder, "yolo", live=True, show=True)
             rates = [call.args[1] for call in labels.call_args_list if "Analysis" in call.args[1]]
-            self.assertEqual(len(rates), 3)
-            self.assertTrue(rates[0].startswith("Camera -- FPS   |   Analysis "))
-            self.assertTrue(all(line.startswith("Camera 30.0 FPS   |   Analysis ") for line in rates[1:]))
+            self.assertEqual(
+                rates,
+                [
+                    "Camera -- FPS   |   Analysis 8.0 FPS   |   System -- FPS",
+                    "Camera 30.0 FPS   |   Analysis 8.0 FPS   |   System 1.0 FPS",
+                    "Camera 30.0 FPS   |   Analysis 8.0 FPS   |   System 1.0 FPS",
+                ],
+            )
+            self.assertEqual(report["analysis_fps"], 8.0)
+            self.assertEqual(report["system_fps"], 0.75)
+            self.assertEqual(report["elapsed_fps"], 0.6)
             self.assertEqual([c.args[0] for c in display.call_args_list], ["SignaFlow"] * 3)
             self.assertEqual([c.kwargs["details"] for c in annotation.call_args_list], [False, True, False])
