@@ -10,6 +10,7 @@
 #
 # Uso:  python metricas.py                 (usa results/intentos.csv)
 #       python metricas.py otro.csv        (otro fichero de intentos)
+#       python metricas.py otro.csv fps.csv   (y otro fichero de FPS)
 
 import csv
 import os
@@ -87,7 +88,7 @@ def main():
         print("   resultados de los incorrectos: " + ", ".join("%s %d" % (k, v) for k, v in sorted(results.items())))
 
     # FPS
-    fps = read_rows(FPS_FILE)
+    fps = read_rows(sys.argv[2] if len(sys.argv) > 2 else FPS_FILE)
     if fps:
         v = [float(r["fps_medios"]) for r in fps]
         ms = [float(r["ms_por_frame"]) for r in fps]

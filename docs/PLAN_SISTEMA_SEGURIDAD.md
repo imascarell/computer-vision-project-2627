@@ -7,7 +7,7 @@ Proyecto final de **Visión por Ordenador I** (iMAT, ICAI · curso 2026/27).
 El usuario se identifica introduciendo ante la cámara una **secuencia de 5 signos estáticos del alfabeto dactilológico de la LSE**: la palabra clave **C-U-B-I-L**. Si la secuencia es correcta y está en orden, se desbloquea el sistema propuesto.
 
 - **Visión clásica + ML clásico** (sin deep learning): segmentación por color + features geométricas/HOG + k-NN con rechazo.
-- El reconocedor solo conoce los **5 signos registrados** (C, U, B, I, L); cualquier otra cosa se clasifica como *desconocido*.
+- El reconocedor conoce **6 clases**: los 5 signos de la clave (C, U, B, I, L) y el **puño (A)**, que no forma parte de la clave y borra el último signo confirmado; cualquier otra cosa se clasifica como *desconocido*.
 - El decodificador es una **máquina de estados** de dos niveles (clave S0→S5 y confirmación de cada signo).
 
 ```
@@ -68,7 +68,8 @@ Cámara → Undistort → ROI → YCrCb → Máscara (piel ∧ resta de fondo) �
 **Hecho cuando:** CUBIL desbloquea en directo y cualquier secuencia incorrecta se deniega.
 
 ### Fase 6 — Pruebas y métricas
-- 12 intentos con la clave correcta y 12 con claves incorrectas (el plan inicial era 20 + 20; el protocolo realizado está en el [README](../README.md)).
+- v1 (5 clases): 12 intentos con la clave correcta y 12 con claves incorrectas (el plan inicial era 20 + 20; el protocolo realizado está en el [README](../README.md)).
+- v2 (6 clases, con puño): serie de 21 correctas + 18 incorrectas y 10 intentos con corrección; comparación v1 vs v2 (FRR, FAR, tiempo medio, FPS) en el README, datos en `security/results/v2/`.
 - Métricas: **FRR** (falso rechazo), **FAR** (falsa aceptación), tiempo medio de introducción de la clave y **FPS medios**.
 - Pruebas de robustez con otra luz y otro fondo; optimización si bajan los FPS.
 
@@ -91,6 +92,7 @@ Cámara → Undistort → ROI → YCrCb → Máscara (piel ∧ resta de fondo) �
 - El veredicto se da al confirmar el 5.º signo: `GRANTED` o `DENIED` (se muestra 2 s).
 - `DENIED` × 3 seguidos → `LOCKED` (30 s sin leer signos; después se reinicia el contador). Un `GRANTED` también lo reinicia.
 - Reset: tecla `r` (no durante el bloqueo) o timeout de 5 s sin confirmar signo; el timeout no cuenta como fallo.
+- **Borrado (puño A):** confirmado como cualquier signo (≥ 80 % de 15 frames), borra el último signo confirmado en cualquier posición; con la secuencia vacía no hace nada y no es fallo. Después hay que retirar la mano 10 frames y el timeout de 5 s se reinicia. No borra tras un veredicto. El error se recalcula comparando lo introducido con el prefijo de CUBIL.
 
 **Nivel signo:** `WAIT_HAND → DETECTING → WAIT_NEUTRAL`
 - Un signo se confirma si ocupa ≥ 80 % de los últimos N frames (y no es *desconocido*).
@@ -108,6 +110,9 @@ Cámara → Undistort → ROI → YCrCb → Máscara (piel ∧ resta de fondo) �
 | Escala, rotación, posición | Normalización a 64×64; Hu invariante; registro con variación |
 | Confusión U / B | Relación de aspecto y área + HOG; vigilar en la matriz de confusión |
 | Falsos positivos en transiciones | Ventana de N frames + neutro obligatorio + rechazo |
+| Puño en reposo dentro de la ROI borra la letra anterior | Retirar la mano de la ROI; el puño solo borra si se mantiene ≥ 80 % de 15 frames |
+| Una letra de la clave tomada por el puño (borraría el signo anterior) | Sin confusiones con A en LOBO ni en `test_dia2`; vigilar la I (solo se reconoce en una postura) |
+| Puño grabado en una sola sesión | Plan B: entregar la v1 (5 clases, `dataset_v1_5clases.npz`) y dejar el puño como trabajo futuro |
 
 **Escenario fijo** desde la fase 2: mismo fondo liso, misma luz y manga larga para el dataset y la demo. La ROI está en el lado izquierdo de la imagen (ahí cae la mano derecha, porque la imagen no se espeja).
 
@@ -115,4 +120,4 @@ Cámara → Undistort → ROI → YCrCb → Máscara (piel ∧ resta de fondo) �
 
 ## Estado
 
-Fases 0 a 6 hechas. Fase 7: figuras hechas; pendientes el vídeo y el informe. La marcha del proyecto está en la tabla de estado del [README](../README.md).
+Fases 0 a 6 hechas, incluida la v2 con puño (borrado del último signo). Fase 7: README y plan al día con la v2; pendientes regenerar las figuras con 6 clases, el vídeo y el informe. La marcha del proyecto está en la tabla de estado del [README](../README.md).

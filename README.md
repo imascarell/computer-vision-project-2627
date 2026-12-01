@@ -4,7 +4,7 @@ iMAT, ICAI · curso 2026/27 · Grupo B
 
 Sistema de visión en tiempo real formado por dos bloques:
 
-1. **Sistema de seguridad**: el usuario desbloquea el sistema haciendo ante la cámara una secuencia de 5 signos estáticos del alfabeto dactilológico de la LSE (clave **C-U-B-I-L**). Se usa visión clásica y ML clásico (segmentación por color, features geométricas y HOG, k-NN con rechazo), sin deep learning.
+1. **Sistema de seguridad**: el usuario desbloquea el sistema haciendo ante la cámara una secuencia de 5 signos estáticos del alfabeto dactilológico de la LSE (clave **C-U-B-I-L**), más un sexto signo, el **puño (A)**, que no forma parte de la clave y borra el último signo confirmado. Se usa visión clásica y ML clásico (segmentación por color, features geométricas y HOG, k-NN con rechazo), sin deep learning.
 2. **Sistema propuesto**: se ejecuta una vez concedido el acceso (en desarrollo).
 
 El plan detallado del sistema de seguridad está en [`docs/PLAN_SISTEMA_SEGURIDAD.md`](docs/PLAN_SISTEMA_SEGURIDAD.md).
@@ -20,7 +20,7 @@ El plan detallado del sistema de seguridad está en [`docs/PLAN_SISTEMA_SEGURIDA
 │   ├── cam.py, camera.py, camera_settings.py  # Cámara fija (WB y exposición), undistort y FPS
 │   ├── segmentation.py     # Segmentación de la mano -> máscara 64x64
 │   ├── features.py         # Features de una máscara 64x64 (Hu, geometría, HOG)
-│   ├── register.py         # Registro del dataset de letras (C, U, B, I, L)
+│   ├── register.py         # Registro del dataset de letras (C, U, B, I, L y puño A)
 │   ├── classifier.py       # k-NN con rechazo ("?")
 │   ├── entrenar.py         # Entrena el modelo final -> data/modelo.npz
 │   ├── eval_clasificador.py  # Evaluación offline (matriz de confusión)
@@ -29,7 +29,7 @@ El plan detallado del sistema de seguridad está en [`docs/PLAN_SISTEMA_SEGURIDA
 │   ├── demo.py             # Sistema completo en directo (cámara -> desbloqueo)
 │   ├── demo_offline.py     # Prueba de la demo sin cámara
 │   ├── metricas.py         # FRR, FAR, tiempo medio y FPS a partir de results/
-│   ├── results/            # intentos.csv y fps.csv (los escribe demo.py)
+│   ├── results/            # intentos.csv y fps.csv (los escribe demo.py); fase6/ = v1, v2/ = v2 (6 clases)
 │   ├── data/               # Dataset de plantillas y modelo entrenado
 │   └── captures/           # Capturas de cada paso del procesado (para el informe)
 ├── proposed_system/        # Sistema propuesto
@@ -101,7 +101,7 @@ python register.py --recalcular   # sin cámara: recalcula las features desde la
 
 `features.py` calcula, sobre la máscara 64x64: 7 momentos de Hu (−log10 de la magnitud, sin signo: con signo Hu5–Hu7 cambiaban de signo entre frames de la misma letra), solidez, relación de aspecto, extensión, nº de defectos de convexidad (profundidad ≥ 3 px) y HOG (celda 8, bloque 16, 1764 valores). El HOG se calcula a mano con numpy (gradiente [-1,0,1], 9 orientaciones sin signo, bloques 2x2 celdas con norma L2) porque OpenCV 5.1 ya no incluye `HOGDescriptor`.
 
-`register.py` graba 40 frames por letra (4 bloques de 10: centrada, más/menos antebrazo visible, giro a un lado, giro al otro). Mover la mano sin girarla no cambia la máscara 64x64 (el recorte se centra en la mano). Un frame se guarda solo si hay mano, no toca el borde de la ROI salvo por donde entra el antebrazo (abajo, tambien en la B desde que la ROI esta a la izquierda), la mano está quieta (IoU ≥ 0,85 con el frame anterior durante 5 frames) y es distinta de la última guardada (IoU < 0,95). Teclas: `b` fondo, `p` piel, `1`-`5` letra (C U B I L), espacio empezar/pausar, `x` borrar la letra, `t`/`g` y `r`/`f` umbrales (solo sin grabar), `q` guardar y salir. El `.npz` guarda máscaras, etiquetas, features, bloque, rango de piel, umbral de resta, ROI y exposición. `--out nombre.npz` graba otro fichero (p. ej. otro día u otra luz, para evaluar en la fase 4).
+`register.py` graba 40 frames por letra (4 bloques de 10: centrada, más/menos antebrazo visible, giro a un lado, giro al otro). Mover la mano sin girarla no cambia la máscara 64x64 (el recorte se centra en la mano). Un frame se guarda solo si hay mano, no toca el borde de la ROI salvo por donde entra el antebrazo (abajo, tambien en la B desde que la ROI esta a la izquierda), la mano está quieta (IoU ≥ 0,85 con el frame anterior durante 5 frames) y es distinta de la última guardada (IoU < 0,95). Teclas: `b` fondo, `p` piel, `1`-`6` letra (C U B I L A; la 6 es el puño), espacio empezar/pausar, `x` borrar la letra, `t`/`g` y `r`/`f` umbrales (solo sin grabar), `q` guardar y salir. El `.npz` guarda máscaras, etiquetas, features, bloque, rango de piel, umbral de resta, ROI y exposición. `--out nombre.npz` graba otro fichero (p. ej. otro día u otra luz, para evaluar en la fase 4).
 
 ### Clasificador (fase 4)
 
@@ -111,19 +111,21 @@ python eval_clasificador.py [--guardar]   # evaluación offline (matriz de confu
 python entrenar.py                        # entrena con todo el dataset -> data/modelo.npz
 ```
 
-`classifier.py` es un k-NN (k = 3) sobre el HOG de la máscara. La distancia media a los 3 vecinos más cercanos se compara con un umbral tau (percentil 95 de las distancias entre muestras de la misma letra en otros bloques): si lo supera, la etiqueta es `"?"` (hay mano pero no es ninguno de los 5 signos). La evaluación `eval_clasificador.py` es anidada con bloques (leave-one-block-out), con una sola sesión de grabación, así que es optimista: 100 % global, 100 % en cada letra y sin confusiones U↔B. Con el dataset actual (casa 3) tau (P95) vale 0,556. En una prueba aproximada (dejar una letra fuera del entrenamiento) con tau P95 no se acepta ningún frame de la letra ausente en ninguna de las 5 letras (con P99 se aceptaría el 7,5 % de las I). La pareja más parecida es U↔I: distancia HOG normalizada ~0,72 entre ellas frente a 0,29-0,44 dentro de cada letra (el resto de parejas, ≥ 0,84). Subir tau a P97 con el modelo de casa 3 y probar en grabaciones de otras sesiones pasaba de 3 a 22 confusiones U↔I (casa 1), por eso se mantiene P95. **El modelo depende de la sesión:** el entrenado con el dataset del aula rechazó el 47 % de los frames de una grabación de casa (94 de 200, ninguno confundido). La falsa aceptación de la secuencia completa se mide en la fase 6.
+`classifier.py` es un k-NN (k = 3) sobre el HOG de la máscara. La distancia media a los 3 vecinos más cercanos se compara con un umbral tau (percentil 95 de las distancias entre muestras de la misma letra en otros bloques): si lo supera, la etiqueta es `"?"` (hay mano pero no es ninguno de los 5 signos). La evaluación `eval_clasificador.py` es anidada con bloques (leave-one-block-out), con una sola sesión de grabación, así que es optimista: 100 % global, 100 % en cada letra y sin confusiones U↔B. Con el dataset de la v1 (casa 3, 5 clases) tau (P95) valía 0,556; con el de 6 clases (v2) vale 0,544 y la evaluación sigue en 100 % global, sin que ninguna letra se tome por A. En una prueba aproximada (dejar una letra fuera del entrenamiento) con tau P95 no se acepta ningún frame de la letra ausente en ninguna de las 5 letras (con P99 se aceptaría el 7,5 % de las I). La pareja más parecida es U↔I: distancia HOG normalizada ~0,72 entre ellas frente a 0,29-0,44 dentro de cada letra (el resto de parejas, ≥ 0,84). Subir tau a P97 con el modelo de casa 3 y probar en grabaciones de otras sesiones pasaba de 3 a 22 confusiones U↔I (casa 1), por eso se mantiene P95. **El modelo depende de la sesión:** el entrenado con el dataset del aula rechazó el 47 % de los frames de una grabación de casa (94 de 200, ninguno confundido). La falsa aceptación de la secuencia completa se mide en la fase 6.
 
 ### Demo en directo (fase 5)
 
 ```bash
 cd security
-python demo.py            # sistema completo con la cámara
+python demo.py            # sistema completo con la cámara (--half N: margen de piel, 8 por defecto)
 python demo_offline.py    # misma lógica sin cámara (máscaras del dataset y cámara simulada)
 ```
 
 Bucle: cámara → undistort → ROI → segmentación → features → clasificador → `decoder.py` → pantalla. Orden al arrancar: quitar la mano de la ROI y pulsar `b` (fondo); palma sobre el cuadrado cian y pulsar `p` (piel); hacer los 5 signos. La única clave válida es **CUBIL**; cualquier otra secuencia se deniega. Teclas: `r` reinicia la secuencia (no funciona durante el bloqueo), `q` sale e imprime los FPS medios, `c` / `x` marcan si el siguiente intento es con la clave correcta o con una incorrecta (para la fase 6). Parámetros en vivo: `1`/`2` ventana N, `3`/`4` ratio de mayoría, `5`/`6` frames de neutro M, `7`/`8` timeout, `9`/`0` tau del clasificador.
 
 **Decodificador.** Cada signo se confirma cuando ocupa ≥ 80 % de los últimos 15 frames (y no es `"?"`); después hay que retirar la mano 10 frames. Si un signo no coincide con la clave, solo se anota un error interno: el sistema no dice en qué posición falló. El veredicto se da cuando se han confirmado los 5 signos: `GRANTED` si todos coinciden en orden y `DENIED` en caso contrario (se muestra 2 s y se vuelve a pedir la clave). Tres `DENIED` seguidos producen `LOCKED`: 30 s sin leer signos, y al terminar se reinicia el contador. Un `GRANTED` también reinicia el contador. Si pasan 5 s sin confirmar un signo se borra lo introducido (`TIMEOUT`), que no cuenta como fallo.
+
+**Borrado con el puño (A).** El puño no pertenece a la clave. Se confirma como cualquier signo (≥ 80 % de 15 frames) y borra el último signo confirmado, en cualquier posición; con la secuencia vacía no hace nada y no es un fallo. Después hay que retirar la mano 10 frames y el timeout de 5 s se reinicia. Tras un veredicto (`GRANTED`, `DENIED`, `LOCKED`) no borra. El error se recalcula comparando lo introducido con el prefijo de CUBIL, así que corregir un signo mal puesto evita el `DENIED`. En pantalla bajan los 5 puntos de progreso y aparece «signo borrado». `intentos.csv` tiene ahora la columna `borrados`. **Riesgo:** un puño en reposo dentro de la ROI borra la letra anterior, y un puño falso (o una letra tomada por A) sube el FRR.
 
 **Limitación conocida:** si el color del fondo cae dentro del rango de piel (pared beige con luz amarilla, por ejemplo), el filtro de piel no separa y la segmentación depende casi solo de la resta de fondo, que se ve afectada por las sombras. La pantalla avisa de este caso. Se recomienda fondo liso y neutro con luz estable.
 
@@ -135,7 +137,7 @@ python demo.py            # pulsar c o x antes de cada intento; q al terminar
 python metricas.py        # lee results/intentos.csv y results/fps.csv
 ```
 
-`demo.py` añade una fila a `results/intentos.csv` por intento (`fecha,tipo,resultado,segundos,secuencia`). `metricas.py` calcula: **FRR** = intentos con clave correcta que no dan `GRANTED` / intentos correctos; **FAR** = intentos con clave incorrecta que dan `GRANTED` / intentos incorrectos; tiempo medio, mínimo y máximo de los `GRANTED` correctos; y los FPS medios de `fps.csv`. Si hay 0 falsas aceptaciones con n ≥ 10 intentos, imprime también una cota superior (regla de tres). Protocolo realizado: 12 intentos con CUBIL y 12 con otras secuencias formadas con las 5 letras (10 distintas; UCBIL y CCBIL se repiten), alternando correctas e incorrectas para no activar el bloqueo, en casa, con el portátil hacia la cortina y la luz en la cara (las condiciones del dataset). Un intento extra sin tipo no cuenta. Datos en `security/results/fase6/`.
+`demo.py` añade una fila a `results/intentos.csv` por intento (`fecha,tipo,resultado,segundos,secuencia,borrados`; si el fichero tiene la cabecera antigua, la demo se niega a arrancar). `python metricas.py [intentos.csv [fps.csv]]` acepta otros ficheros. `metricas.py` calcula: **FRR** = intentos con clave correcta que no dan `GRANTED` / intentos correctos; **FAR** = intentos con clave incorrecta que dan `GRANTED` / intentos incorrectos; tiempo medio, mínimo y máximo de los `GRANTED` correctos; y los FPS medios de `fps.csv`. Si hay 0 falsas aceptaciones con n ≥ 10 intentos, imprime también una cota superior (regla de tres). Protocolo realizado: 12 intentos con CUBIL y 12 con otras secuencias formadas con las 5 letras (10 distintas; UCBIL y CCBIL se repiten), alternando correctas e incorrectas para no activar el bloqueo, en casa, con el portátil hacia la cortina y la luz en la cara (las condiciones del dataset). Un intento extra sin tipo no cuenta. Datos en `security/results/fase6/`.
 
 | Métrica | Resultado |
 |---|---|
@@ -144,14 +146,30 @@ python metricas.py        # lee results/intentos.csv y results/fps.csv
 | FRR | 0 / 12 = 0,0 % |
 | FAR | 0 / 12 = 0,0 % (cota superior al 95 % ~25 %, regla de tres) |
 | Tiempo medio de introducción | 8,3 s (mín 7,4, máx 10,0; n = 12) |
-| FPS medios | 25,0 (limitado por la cámara; procesado 2,4 ms/frame) |
+| FPS medios | 24,5 (limitado por la cámara; procesado 3,1 ms/frame) |
 
+**v2 (6 clases, con puño).** Dataset de 240 muestras (40 por clase; tau = 0,544) y demo con `--half 14` (margen de piel más ancho: con 8 las sombras de la propia mano fragmentaban la máscara). El puño se grabó en una sola sesión y en el sitio donde se hizo la demo. La v1 (5 clases, tau 0,556) se conserva en `data/dataset_v1_5clases.npz` y `data/modelo_v1_5clases.npz`. Datos en `security/results/v2/`:
+
+- `intentos_v2_serie.csv`: serie de 21 correctas + 18 incorrectas (de 12:25:11 a 12:37:56); `intentos_v2_serie_completo.csv` es el fichero sin filtrar, con los intentos de calentamiento.
+- `intentos_v2_correcciones.csv`: 10 intentos con CUBIL en los que se usó el puño al menos una vez.
+
+| Métrica | v1 (5 clases) | v2 serie (6 clases) | v2 con corrección |
+|---|---|---|---|
+| FRR | 0 / 12 = 0,0 % | 3 / 21 = 14,3 % (3 `TIMEOUT`: CUB, CU, CUI) | 0 / 10 = 0,0 % |
+| FAR | 0 / 12 = 0,0 % (cota ~25 %) | 0 / 18 = 0,0 % (cota ~17 %) | no se midió |
+| Tiempo medio | 8,3 s (n = 12) | 10,3 s (n = 18) | 15,6 s (mín 10,3, máx 34,7; n = 10) |
+| FPS medios | 24,5 | 24,5 (procesado 3,1 ms/frame) | 25,0 |
+
+Cómo leer la tabla: las condiciones no son idénticas (otro tau, `--half 14`, otro día), así que la diferencia de FRR entre v1 y v2 no se puede atribuir al puño: los 3 fallos son `TIMEOUT` (el sistema no vio el siguiente signo en 5 s), no borrados indebidos ni confusiones con A. Con n = 12 y n = 21 la diferencia tampoco es estadísticamente fiable. La columna «con corrección» solo dice que, cuando el usuario se equivoca y borra, puede terminar la clave (10/10); no es un FRR comparable.
+
+**Criterio de exclusión.** Solo se descartaron intentos cuyo fallo fue del usuario (tecla equivocada, distracción, interrupción); los fallos del sistema cuentan. Del fichero de correcciones se eliminaron todas las filas registradas a las 12:44, 12:47 y 12:48 (pruebas y errores del usuario) y el intento de las 14:02:02 (`TIMEOUT` por distracción, secuencia `CUBI`). El intento de las 12:10:12 (etiquetado como incorrecto pero hecho con CUBIL) queda fuera de la serie, que empieza a las 12:25:11. Los datos sin filtrar de la serie están en `intentos_v2_serie_completo.csv`; las filas eliminadas de las correcciones no se conservaron, así que esa cifra no se puede recalcular contando todos los intentos.
 ### Limitaciones
 
 - **Dependencia de la sesión:** el dataset hay que grabarlo con la luz, el fondo y la posición de cámara de uso. Con el modelo del aula sobre una grabación de casa se rechazó el 47 % de los frames, y entre dos grabaciones de casa cambió la postura de la I (el modelo de la primera rechazaba el 100 % de las I de la segunda).
 - **Fondo:** debe ser uniforme y sin sombras dentro de la ROI. Una zona más sombreada del fondo coincidía con la sombra de los dedos y la resta de fondo perdía un dedo (la U se leía como I). Si el color del fondo cae en el rango de piel (pared beige con luz amarilla) el filtro de piel tampoco separa.
 - **Pareja crítica U↔I:** con los dos dedos de la U pegados la máscara parece una I (con un dataset anterior, en directo la U dio 72 %, 50 % y 100 % en tres intentos); en el dataset la U se graba con hueco visible entre los dedos. Subir tau empeora esta confusión.
 - **Bloqueo de 30 s:** tras 3 denegaciones seguidas el sistema se bloquea; un usuario legítimo que falle tres veces espera 30 s. En las pruebas no se activó porque se alternaron intentos correctos e incorrectos.
+- **Puño (v2):** (a) la I solo se reconoce bien en una postura (dedo índice fino y mano girada); de frente, o con el antebrazo entrando en diagonal, la máscara gana un lóbulo lateral y se rechaza (d = 0,636 > tau 0,544). Una I tomada por A borraría el signo anterior; no se observó en los 200 frames de `test_dia2`. (b) Las 40 muestras del puño son muy homogéneas y se grabaron en una única sesión; no hay prueba del puño con otra luz o en otro día. (c) Un puño en reposo dentro de la ROI borra la letra anterior. (d) El tau bajó de 0,556 a 0,544 y subió algo el rechazo (en `test_dia2`, 40,5 % frente a 34 %; la U se rechazó un 82,5 %). (e) Con `--half 14` el margen respecto a la pared blanca (Cr 128, Cb 126-127) es de solo 1 nivel: con una pared más amarillenta el filtro de piel dejaría de separar (la demo avisa).
 - **Muestra pequeña:** 12 + 12 intentos de una persona, con la mano derecha y manga larga. El FAR solo se prueba con secuencias de las 5 letras conocidas, que es lo que acepta el sistema. El tiempo medio depende del ritmo (~1 s por signo y ~1 s para retirar la mano).
 
 ### Figuras (fase 7)
@@ -223,8 +241,8 @@ Con `s` se guarda la imagen (solo si se detecta el tablero) en `calibration/imag
 | 0 | Propuesta | Hecha |
 | 1 | Base: cámara, FPS, calibración y undistort | Hecha (30 FPS con y sin corrección, RMS 0,114 px) |
 | 2 | Segmentación de la mano | Hecha (las 5 letras dan máscara limpia; capturas en `security/captures/seg_*`) |
-| 3 | Features y registro de plantillas | Hecha (`security/data/dataset.npz`: 200 muestras, 40 por letra, casa 3: portátil hacia la cortina, luz en la cara, ROI a la izquierda y exposición de la demo; los anteriores se conservan como `dataset_aula.npz` y `dataset_casa1.npz`) |
-| 4 | Clasificador k-NN | Hecha (HOG, k = 3, tau = P95 = 0,556; 100 % en evaluación offline optimista; `security/data/modelo.npz`) |
+| 3 | Features y registro de plantillas | Hecha (`security/data/dataset.npz`: 240 muestras, 40 por clase, las 5 letras + puño A, casa 3: portátil hacia la cortina, luz en la cara, ROI a la izquierda y exposición de la demo; los anteriores se conservan como `dataset_aula.npz` y `dataset_casa1.npz`) |
+| 4 | Clasificador k-NN | Hecha (HOG, k = 3, tau = P95 = 0,544 con 6 clases; 100 % en evaluación offline optimista, sin confusiones con A; `security/data/modelo.npz`) |
 | 5 | Integración | Hecha (CUBIL desbloquea en directo y CUBLI se deniega; ~25 FPS, 3-4 ms de procesado por frame) |
-| 6 | Pruebas y métricas | Hecha (12 intentos correctos y 12 incorrectos: FRR 0 %, FAR 0 %, 8,3 s de media, 25 FPS) |
+| 6 | Pruebas y métricas | Hecha. v1: 12 + 12 intentos, FRR 0 %, FAR 0 %, 8,3 s. v2 (con puño): 21 + 18 intentos, FRR 14,3 %, FAR 0 %, 10,3 s; 10/10 correcciones con puño llegan a `GRANTED` |
 | 7 | Documentación | En curso (README, plan y figuras al día hasta la fase 6; faltan vídeo e informe) |
