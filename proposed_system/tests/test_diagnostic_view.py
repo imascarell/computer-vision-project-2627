@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,6 +8,7 @@ import cv2
 import numpy as np
 
 from proposed_system.signaflow.analysis import DIAGNOSTIC_WINDOW, run_flow_analysis
+from proposed_system.signaflow.__main__ import main
 from proposed_system.signaflow.render import annotate, foreground_panel
 
 
@@ -77,6 +79,37 @@ class DiagnosticViewTests(unittest.TestCase):
                     "resumen.json",
                 },
             )
+
+    def test_show_camera_starts_with_mask_hidden_and_m_toggles_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            background = root / "base.png"
+            config = root / "scene.json"
+            cv2.imwrite(str(background), self.reference)
+            config.write_text(json.dumps(self.scene), encoding="utf-8")
+            args = [
+                "signaflow", "analyse", "--live", "--show-camera", "--method", "background",
+                "--video", "stream", "--config", str(config), "--background", str(background),
+                "--output", str(root / "output"),
+            ]
+            with (
+                patch("sys.argv", args),
+                patch("builtins.print"),
+                patch("proposed_system.signaflow.live.live_frames", side_effect=self.source),
+                patch("proposed_system.signaflow.analysis._offset_diagnostic_window") as position,
+                patch.object(cv2, "imshow") as display,
+                patch.object(cv2, "waitKey", side_effect=[ord("m"), ord("M"), ord("q")]),
+                patch.object(cv2, "getWindowProperty", return_value=1),
+                patch.object(cv2, "destroyWindow") as close,
+                patch.object(cv2, "destroyAllWindows"),
+            ):
+                main()
+            self.assertEqual(
+                [call.args[0] for call in display.call_args_list],
+                ["SignaFlow", "SignaFlow", DIAGNOSTIC_WINDOW, "SignaFlow"],
+            )
+            close.assert_called_once_with(DIAGNOSTIC_WINDOW)
+            position.assert_called_once()
 
     def test_mog_supplies_its_own_estimate(self):
         with (

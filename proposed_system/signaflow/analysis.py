@@ -280,6 +280,7 @@ def run_flow_analysis(
     live=False,
     max_frames=None,
     show=False,
+    show_mask=True,
     background_sample_seconds=None,
 ):
     """Write events and interval counts. Live capture stores only numeric results and metadata."""
@@ -379,11 +380,13 @@ def run_flow_analysis(
             )
             event_writer = csv.DictWriter(event_file, fieldnames=EVENT_FIELDS)
             event_writer.writeheader()
-            diagnostics_visible = show and method != "yolo"
+            mask_available = show and method != "yolo"
+            diagnostics_visible = mask_available and show_mask
+            diagnostics_positioned = False
             details = False
             if show:
                 stack.callback(cv2.destroyAllWindows)
-                mask_hint = " M toggles the background and mask." if diagnostics_visible else ""
+                mask_hint = " M toggles the background and mask." if mask_available else ""
                 print(f"D toggles tracking details.{mask_hint} Press Q or Esc to stop.", file=sys.stderr)
             was_valid = True
             loop_started = perf_counter()
@@ -485,8 +488,9 @@ def run_flow_analysis(
                                     roi=cfg.get("roi"),
                                 )
                                 cv2.imshow(DIAGNOSTIC_WINDOW, panel)
-                                if processed == 0:
+                                if not diagnostics_positioned:
                                     _offset_diagnostic_window()
+                                    diagnostics_positioned = True
                     last_t, was_valid = t, valid
                     processed += 1
                     if show:

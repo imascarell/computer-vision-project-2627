@@ -76,12 +76,12 @@ The expected SHA-256 checksum is `0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9
 The command is the same on macOS and Windows. With `--device auto`, the application uses the Apple GPU (MPS) when available, otherwise it uses the CPU. Use `--device cpu` to run a CPU comparison.
 
 ```sh
-python -m proposed_system.signaflow analyse --live --show --method hybrid --device auto --video "https://www.earthcam.com/world/england/london/abbeyroad/?cam=abbeyroad_uk" --config proposed_system/configs/abbey_road.json --output output/abbey
+python -m proposed_system.signaflow analyse --live --show-camera --method hybrid --device auto --video "https://www.earthcam.com/world/england/london/abbeyroad/?cam=abbeyroad_uk" --config proposed_system/configs/abbey_road.json --output output/abbey
 ```
 
 1. Allow three minutes for the camera to collect samples for the background.
 2. Inspect the preview. Press **Enter** to accept it, **F** to try OpenCV MOG2 or **R** to review individual areas. If a car or a person still covers part of the preview, see the [background controls](docs/ABBEY_ROAD.md#review-the-live-background).
-3. Check that the **SignaFlow** window shows the yellow counting line, detection boxes and the three FPS figures. Press **M** to toggle the foreground mask or **D** to inspect the individual classes, silhouettes and trajectories.
+3. Check that the **SignaFlow** window shows the yellow counting line, detection boxes and the three FPS figures. Press **M** to open or hide the foreground mask, and **D** to inspect individual classes, silhouettes and trajectories. Use `--show` to start with the mask visible.
 4. Watch a pedestrian cross the line and check the counter for their direction. A quiet street can produce zero crossing events. Press **Q** or **Esc** to finish and open `output/abbey/resumen.json`. Use a different output path to keep earlier runs.
 
 **Camera FPS** is the rate of incoming live frames. **Analysis FPS** is the rate of detection, tracking and counting. **System FPS** is the overall rate you see in the window, including time spent waiting for the camera and drawing the results. The [operating guide](docs/ABBEY_ROAD.md) explains the display, the saved counts and how to run an authorised recording.

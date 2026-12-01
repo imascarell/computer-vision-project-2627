@@ -46,11 +46,17 @@ def main():
         "--background-sample-seconds", type=float,
         help="Seconds between samples when preparing a live background (default from the scene).",
     )
-    analysis.add_argument(
+    display = analysis.add_mutually_exclusive_group()
+    display.add_argument(
         "--show",
         "--mostrar",
         action="store_true",
-        help="Show the camera. M toggles the mask. Q exits.",
+        help="Show the camera and the foreground mask. M toggles the mask. Q exits.",
+    )
+    display.add_argument(
+        "--show-camera",
+        action="store_true",
+        help="Show the camera with the mask hidden initially. Press M to open the mask.",
     )
     analysis.add_argument(
         "--max-frames", type=int, help="Analysis frames to process after background preparation."
@@ -72,7 +78,8 @@ def main():
                 montage_s=args.montage_s,
                 live=args.live,
                 max_frames=args.max_frames,
-                show=args.show,
+                show=args.show or args.show_camera,
+                show_mask=not args.show_camera,
                 background_sample_seconds=args.background_sample_seconds,
             )
     except KeyboardInterrupt:

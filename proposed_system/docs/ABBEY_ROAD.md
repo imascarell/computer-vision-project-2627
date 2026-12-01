@@ -4,7 +4,7 @@ The hybrid method combines foreground detection from a reference background with
 
 ## Review the live background
 
-In hybrid and background modes, a new calibration samples the camera every two seconds for three minutes, collecting up to 90 frames. The median of these frames becomes the reference. With `--show`, inspect the preview before starting the count. Without `--show`, the application accepts the global median automatically.
+In hybrid and background modes, a new calibration samples the camera every two seconds for three minutes, collecting up to 90 frames. The median of these frames becomes the reference. Use `--show-camera` or `--show` to review the preview before starting the count. In headless mode, the application accepts the global median automatically.
 
 Add `--background-sample-seconds 1` to collect up to 180 frames over the same three minutes. A shorter interval can capture brief gaps in traffic. If a patch is still occupied in most samples, select clearer frames for that region with **R**.
 
