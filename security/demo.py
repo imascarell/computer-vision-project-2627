@@ -8,6 +8,8 @@
 #   1) quita la mano de la ROI y pulsa b       -> fondo de referencia
 #   2) palma sobre el cuadrado cian y pulsa p  -> color de tu piel
 #   3) haz los 5 signos de la clave (C U B I L)
+#   python demo.py --half 12   margen de piel mas ancho (por defecto 8): recupera zonas de la mano en
+#                              sombra que salen fragmentadas en la mascara. Anota el valor usado.
 #   Puno cerrado (A): borra el ultimo signo confirmado (no es de la clave; con la secuencia
 #   vacia no hace nada; despues hay que retirar la mano). No se puede borrar tras el veredicto.
 #
@@ -28,6 +30,7 @@
 # La unica clave valida es CUBIL (constante KEY de decoder.py).
 
 import os
+import sys
 import time
 import cv2
 import numpy as np
@@ -229,7 +232,15 @@ def log_format_ok(path):
         return f.readline().strip() == LOG_HEADER
 
 
+def arg_half():
+    """Margen de piel (niveles de Cr y Cb) con --half N; por defecto seg.MIN_HALF (el del dataset)."""
+    if "--half" in sys.argv:
+        return int(sys.argv[sys.argv.index("--half") + 1])
+    return seg.MIN_HALF
+
+
 def main():
+    half = arg_half()
     if not log_format_ok(LOG_FILE):
         print("ERROR: %s ya existe con otro formato (sin la columna borrados)." % LOG_FILE)
         print("Renombralo o muevelo (p. ej. a intentos_v1.csv) y vuelve a ejecutar.")
@@ -243,6 +254,7 @@ def main():
         return
     print("Driver:", driver_state(cap))
     print("Clave actual: %s | %s" % ("-".join(decoder.KEY), params_text(clf)))
+    print("Margen de piel: +-%d (por defecto %d; cambialo con: python demo.py --half N)" % (half, seg.MIN_HALF))
 
     roi = list(seg.ROI)
     bg = None
@@ -304,7 +316,7 @@ def main():
         wall_in_skin = False
         t0 = time.time()
         if ready:
-            lo, hi = seg.skin_range(skin_center, skin_std, seg.MIN_HALF)
+            lo, hi = seg.skin_range(skin_center, skin_std, half)
             wall_in_skin = bool(np.all((bg_chroma >= lo) & (bg_chroma <= hi)))
             label, dist, pasos = frame_label(roi_img, bg, lo, hi, clf)
         event = sess.process(label, now)
