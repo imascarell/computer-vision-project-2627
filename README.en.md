@@ -13,7 +13,7 @@ A real-time vision system with two modules.
 1. **Security system.** The user unlocks the system by making 5 static signs from the Spanish Sign Language (LSE) fingerspelling alphabet in front of the webcam. The key is **C-U-B-I-L**. A sixth sign, the **fist (A)**, erases the last confirmed sign. It uses classical computer vision and classical machine learning (colour segmentation, background subtraction, geometric and HOG features, k-NN with rejection) and no deep learning. See [`security/README.md`](security/README.md) for details (in Spanish).
 2. **Proposed system (Abbey Road).** Analyses the public camera feed at the Abbey Road zebra crossing in London. The system estimates the background of the scene, finds changes with OpenCV, recognises pedestrians and vehicles with YOLO11n, tracks pedestrian candidates and counts confirmed crossings of the visible centre line in each direction. See [`proposed_system/README.md`](proposed_system/README.md) for details.
 
-The two modules have separate launch commands. The automatic handover after a successful sign sequence is the remaining integration step.
+After a successful sign sequence, the security module launches Abbey Road automatically. Each module can also be started on its own.
 
 ## Structure
 

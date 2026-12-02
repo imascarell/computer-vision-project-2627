@@ -13,7 +13,7 @@ Sistema de visión en tiempo real formado por dos bloques.
 1. **Sistema de seguridad.** El usuario desbloquea el sistema haciendo ante la webcam 5 signos estáticos del alfabeto dactilológico de la LSE, la clave **C-U-B-I-L**. Un sexto signo, el **puño (A)**, borra el último signo confirmado. Usa visión clásica y ML clásico (segmentación por color, resta de fondo, features geométricas y HOG, k-NN con rechazo), sin deep learning. Detalles en [`security/README.md`](security/README.md).
 2. **Sistema propuesto (Abbey Road).** Analiza el directo de la cámara pública del paso de cebra de Abbey Road, en Londres. El sistema estima el fondo de la escena, detecta los cambios con OpenCV, reconoce peatones y vehículos con YOLO11n, sigue a los posibles peatones y cuenta los cruces confirmados en cada sentido del tramo visible del eje de la calzada. Detalles en [`proposed_system/README.md`](proposed_system/README.md).
 
-Los dos bloques tienen comandos de arranque independientes. Queda por conectar el arranque automático de Abbey Road tras un acceso correcto.
+Tras un acceso correcto, el sistema de seguridad lanza Abbey Road automáticamente. Cada bloque también puede arrancarse por separado.
 
 ## Estructura
 
