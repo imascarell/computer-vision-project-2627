@@ -53,6 +53,30 @@ class HybridDetectorTests(unittest.TestCase):
                 self.assertEqual([d["trackable"] for d in boxes], [True, False])
                 self.assertEqual(set(model.predict.call_args.kwargs["classes"]), {0, 1, 2, 3, 5, 7})
 
+    def test_roadworks_sign_requires_both_its_shape_and_a_sign_sized_person_box(self):
+        sign = {"face": [42, 18, 39, 33], "with_stand": [40, 17, 46, 74]}
+        scene = {**self.scene, "detector": {"roadworks_sign": sign}}
+        frame = self.bg.copy()
+        cv2.fillConvexPoly(frame, np.array([[62, 23], [46, 47], [77, 47]]), (180, 185, 210))
+        cv2.circle(frame, (62, 39), 3, (20, 20, 20), -1)
+        frame[48:88, 59:63] = 100
+        nearby = (0, 82, 20, 105, 89)
+        larger = (0, 29, 6, 94, 114)
+        vehicle = (2, 40, 17, 86, 91)
+        for mode in ("hybrid", "yolo"):
+            for sign_box in ((0, 46, 20, 75, 44), (0, 40, 17, 86, 91)):
+                with self.subTest(mode=mode, sign_box=sign_box):
+                    detector = Detector(mode, scene, frame, model=predictions(sign_box, nearby, larger, vehicle))
+                    items, _ = detector.detect(frame, 0)
+                    self.assertEqual([d["box"] for d in items if d["label"] == "person"],
+                                     [(82, 20, 23, 69), (29, 6, 65, 108)])
+                    self.assertTrue(any(d["label"] == "car" for d in items))
+                    # A pedestrian can cover the sign while occupying the exact same box.
+                    occluded = frame.copy()
+                    occluded[17:91, 40:86] = (85, 100, 140)
+                    items, _ = detector.detect(occluded, 1)
+                    self.assertEqual(sum(d["label"] == "person" for d in items), 3)
+
     def test_foreground_and_yolo_agree_once_and_preserve_classical_stages(self):
         frame = self.bg.copy()
         frame[27:86, 15:32] = 205

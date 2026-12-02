@@ -103,6 +103,21 @@ def _box_iou(first, second):
     return intersection / (w * h + sw * sh - intersection)
 
 
+def _roadworks_sign_visible(frame, face):
+    """Look for the bright triangular face at its surveyed position in this camera."""
+    x, y, width, height = face
+    # Leave a dark margin around the triangle so the comparison uses its outline.
+    template = np.zeros((height, width), np.uint8)
+    vertices = np.array([[width // 2, 4], [4, height - 5], [width - 5, height - 5]], np.int32)
+    cv2.fillConvexPoly(template, vertices, 255, lineType=cv2.LINE_AA)
+    patch = frame[max(0, y - 5) : y + height + 5, max(0, x - 5) : x + width + 5]
+    if patch.shape[0] < height or patch.shape[1] < width:
+        return False
+    grey = cv2.cvtColor(patch, cv2.COLOR_BGR2GRAY)
+    scores = cv2.matchTemplate(grey, template, cv2.TM_CCOEFF_NORMED)
+    return scores.max() >= 0.60
+
+
 def _matching_boxes(scores):
     """Return plausible matches, including near ties so the overlay can flag them."""
     if not scores:
@@ -124,6 +139,7 @@ class RoadUserDetector:
             settings.get("rider_vehicle_conf", self.confidence) if hybrid else self.confidence
         )
         self.image_size = settings.get("yolo_imgsz", 640)
+        self.roadworks_sign = settings.get("roadworks_sign")
         self.rider_memory_s = settings.get("rider_memory_s", 0.0) if hybrid else 0.0
         if device not in ("auto", "mps", "cpu"):
             raise ValueError("Choose auto, cpu or mps for the neural detector.")
@@ -219,6 +235,16 @@ class RoadUserDetector:
                     "trackable": label == "person",
                 }
             )
+        if self.roadworks_sign:
+            face, stand = self.roadworks_sign["face"], self.roadworks_sign["with_stand"]
+            # YOLO sometimes boxes just the triangle and sometimes the entire stand.
+            matches = [
+                i for i, item in enumerate(detections)
+                if item["label"] == "person"
+                and max(_box_iou(item["box"], face), _box_iou(item["box"], stand)) >= 0.50
+            ]
+            if matches and _roadworks_sign_visible(frame, face):
+                detections = [item for i, item in enumerate(detections) if i not in matches]
         detections = _group_riders(detections, confidence)
         if self.rider_memory_s > 0:
             self._continue_riders(detections, time_s)

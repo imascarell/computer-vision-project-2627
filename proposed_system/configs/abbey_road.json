@@ -37,5 +37,10 @@
     {"name":"right_sidewalk", "role":"sidewalk", "points":[[1540,197],[1625,254],[1750,535],[1578,847],[1578,1079],[646,1079],[743,925],[874,831],[1040,708],[1184,563],[1330,444]]}
   ],
   "tracking": {"line_anchor":"feet", "kalman":true, "max_distance_px":76, "max_gap_distance_px":105, "max_gap_s":0.7, "hysteresis_px":12, "confirm_frames":2, "confirm_s":0.10, "motion_px":12, "motion_window_s":0.65, "wait_s":1.2},
-  "detector": {"min_area":250, "max_area":17200, "min_aspect":0.15, "max_aspect":0.94, "min_height":32, "open_size":3, "close_size":5, "warmup_seconds":2.0, "yolo_imgsz":960, "rider_memory_s":0.55, "rider_vehicle_conf":0.18}
+  "detector": {
+    "min_area":250, "max_area":17200, "min_aspect":0.15, "max_aspect":0.94, "min_height":32,
+    "open_size":3, "close_size":5, "warmup_seconds":2.0, "yolo_imgsz":960,
+    "rider_memory_s":0.55, "rider_vehicle_conf":0.18,
+    "roadworks_sign": {"face":[1144,192,39,33], "with_stand":[1142,191,46,74]}
+  }
 }
