@@ -14,3 +14,8 @@ Thumbs.db
 *.mp4
 *.avi
 *.mov
+
+# Salidas de las pruebas en vivo (la demo de seguridad y el tracker las crean en cada ejecucion)
+output/
+security/results/intentos.csv
+security/results/fps.csv
