@@ -49,6 +49,18 @@ def label(canvas, value, point, scale, colour=(244, 248, 245)):
         )
 
 
+def summary_label(view, text, row, count_rows, colour=(244, 248, 245)):
+    """Draw a top-left row, reserving room for the title, FPS, counts and two notices."""
+    height, width = view.shape[:2]
+    scale = max(0.36, min(width / 1050, 0.8))
+    (text_width, ascent), descent = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, scale, 3)
+    text_height = ascent + descent
+    step = max(1, min(text_height + 4, (height - 4) // (count_rows + 4)))
+    fit = min(1.0, max(1, width - 12) / text_width, max(1, step - 2) / text_height)
+    baseline = 2 + (row - 1) * step + round(ascent * fit)
+    label(view, text, (6, baseline), scale * fit, colour)
+
+
 def _object_labels(view, captions, scale):
     """Place labels near their boxes while keeping them inside the image and apart."""
     height, width = view.shape[:2]
@@ -179,8 +191,8 @@ def annotate(
     captions.sort(key=lambda caption: (caption[1][0], caption[1][1]))
     _object_labels(view, captions, min(scale, 0.62))
     mode_text = _MODE_TITLES.get(method, method.upper())
-    step = int(25 * scale) + 3
-    label(view, f"{mode_text}   {t:.2f} s", (6, step), scale)
+    count_rows = len(counts)
+    summary_label(view, f"{mode_text}   {t:.2f} s", 1, count_rows)
     rates = f"Analysis {processing_fps:.1f} FPS"
     if camera_fps is not None:
         camera_rate = f"{camera_fps:.1f}" if camera_fps > 0 else "--"
@@ -188,20 +200,16 @@ def annotate(
     if system_fps is not None:
         system_rate = f"{system_fps:.1f}" if system_fps > 0 else "--"
         rates += f"   |   System {system_rate} FPS"
-    (rate_width, _), _ = cv2.getTextSize(rates, cv2.FONT_HERSHEY_SIMPLEX, scale, 1)
-    rate_scale = scale * min(1.0, max(1, w - 12) / rate_width)
-    label(view, rates, (6, 2 * step), rate_scale)
-    totals = []
-    for (line, direction), n in counts.items():
+    summary_label(view, rates, 2, count_rows)
+    for row, ((line, direction), n) in enumerate(counts.items(), start=3):
         visibility = (line_visibility or {}).get(line, "full")
         value = "out of view" if visibility == "none" else str(n)
         if visibility == "partial":
             value += " (visible segment)"
-        totals.append(f"{_display_name(line)} / {_display_name(direction)}  {value}")
-    for i, value in enumerate(reversed(totals)):
-        label(view, value, (6, h - 5 - i * step), scale)
+        caption = f"{_display_name(line)} / {_display_name(direction)}  {value}"
+        summary_label(view, caption, row, count_rows)
     if status:
-        label(view, status, (6, 3 * step), scale, (74, 198, 255))
+        summary_label(view, status, count_rows + 3, count_rows, (74, 198, 255))
     return view
 
 

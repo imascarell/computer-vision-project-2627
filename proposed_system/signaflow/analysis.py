@@ -21,7 +21,7 @@ from . import background_review, live as live_capture
 from .background import polygon_points
 from .detectors import Detector, SceneGuard, load_yolo_model, normalise_mode
 from .live_background import collect_samples, compose_reference
-from .render import annotate, foreground_panel, label, montage
+from .render import annotate, foreground_panel, montage, summary_label
 from .tracking import Tracker
 
 EVENT_FIELDS = ["time_s", "frame", "track_id", "event_type", "line_or_zone", "direction"]
@@ -339,8 +339,9 @@ def run_flow_analysis(
         )
         if not interrupted and seconds >= 0.9 and not showing_wait:
             waiting_view = view.copy()
-            baseline = min(waiting_view.shape[0] - 5, 96)
-            label(waiting_view, "Waiting for live video", (6, baseline), 0.65, (74, 198, 255))
+            summary_label(
+                waiting_view, "Waiting for live video", len(totals) + 4, len(totals), (74, 198, 255)
+            )
             cv2.imshow("SignaFlow", waiting_view)
             showing_wait = True
         return interrupted
