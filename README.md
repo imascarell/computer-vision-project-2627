@@ -61,13 +61,20 @@ Abbey Road necesita además:
 
 Para la demo de seguridad, usa la webcam con la que se hizo la calibración y se grabó el dataset de signos. Con `--device auto`, Abbey Road usa la GPU de Apple cuando está disponible y CPU en Windows.
 
+**Aviso:** al conceder el acceso, `security/demo.py` lanza Abbey Road dentro del mismo programa. Por eso la demo se ejecuta con el entorno virtual de esta sección activo, el que tiene instaladas las dependencias de los dos bloques, y no instala nada por su cuenta. Si falta alguna dependencia o los pesos de YOLO11n, tras ACCESO CONCEDIDO aparece una línea `SignaFlow: ...` y el programa termina. Para usar solo la seguridad, añade `--no-flow`.
+
 ## Ejecutar cada bloque por separado
 
-Sistema de seguridad (desde `security/`):
+Sistema de seguridad (desde `security/`, con el entorno activo):
 
 ```sh
-python demo.py            # demo con la webcam, sin arrancar Abbey Road
+python demo.py --half 14                      # webcam; al dar GRANTED lanza Abbey Road y, al terminar, se cierra
+python demo.py --half 14 --weights RUTA.pt    # igual, con los pesos YOLO11n en otra ruta
+python demo.py --half 14 --output CARPETA     # carpeta de resultados del tracker (por defecto output/abbey)
+python demo.py --half 14 --no-flow            # solo seguridad, sin lanzar Abbey Road
 ```
+
+En Windows, con el repositorio dentro de una carpeta sincronizada con OneDrive, el tracker terminó con `[WinError 5] Acceso denegado` al borrar `.analisis-en-curso` en la carpeta de salida. Usa `--output` con una carpeta fuera de OneDrive.
 
 Abbey Road (desde la raíz):
 
@@ -111,7 +118,7 @@ python test_decoder.py
 
 ## Limitaciones
 
-- **Seguridad:** el modelo depende de la sesión, así que el dataset debe grabarse con la luz, el fondo y la cámara de la demo. La pareja de signos más parecida es U↔I.
+- **Seguridad:** el modelo depende de la sesión, así que el dataset debe grabarse con la luz, el fondo y la cámara de la demo. El fondo debe ser plano y uniforme, con pocos objetos y sin sombras dentro de la región de interés, con luz estable y de un color claramente distinto al de la piel: con `--half 14`, a más de 14 niveles de Cr o de Cb (detalle en [`security/README.md`](security/README.md)). La pareja de signos más parecida es U↔I.
 - **Abbey Road:** las personas que cruzan muy juntas pueden quedar en una sola detección y contarse como una. Si pasan más de 0,7 s sin una nueva detección asociada, se pierde el seguimiento de ese peatón. De noche, con lluvia o con sombras fuertes aparecen reflejos y cambios que no son peatones.
 
 La lista completa está en el README de cada bloque.

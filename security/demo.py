@@ -34,6 +34,8 @@
 # metodo hybrid). Al terminar el tracker el programa se cierra. Opciones:
 #   python demo.py --no-flow               no lanza el tracker (para las pruebas de la fase 6, c / x)
 #   python demo.py --weights RUTA.pt       pesos YOLO11n (por defecto proposed_system/models/yolo11n.pt)
+#   python demo.py --output CARPETA        donde guarda el tracker sus resultados (por defecto output/abbey
+#                                          en el repo; en Windows usa una carpeta fuera de OneDrive)
 # Requiere el entorno del sistema propuesto (ultralytics, torch, streamlink y ffmpeg).
 
 import os
@@ -251,10 +253,10 @@ def arg_half():
     return seg.MIN_HALF
 
 
-def arg_weights():
-    """Pesos YOLO con --weights RUTA; None = los de por defecto del sistema propuesto."""
-    if "--weights" in sys.argv:
-        return sys.argv[sys.argv.index("--weights") + 1]
+def arg_value(name):
+    """Valor que sigue a una opcion de la linea de comandos (--weights RUTA); None si no esta."""
+    if name in sys.argv:
+        return sys.argv[sys.argv.index(name) + 1]
     return None
 
 
@@ -264,12 +266,13 @@ def launch_flow():
     --method hybrid --device auto --video URL --config abbey_road.json --output output/abbey"""
     sys.path.append(ROOT)
     options = dict(method="hybrid", device="auto", live=True, show=True, show_mask=False)
-    weights = arg_weights()
+    weights = arg_value("--weights")           # None = los pesos de por defecto del sistema propuesto
     if weights:
         options["weights"] = weights
+    output = arg_value("--output") or FLOW_OUTPUT
     try:
         from proposed_system.signaflow import run_flow_analysis
-        report = run_flow_analysis(FLOW_URL, FLOW_CONFIG, FLOW_OUTPUT, **options)
+        report = run_flow_analysis(FLOW_URL, FLOW_CONFIG, output, **options)
     except KeyboardInterrupt:
         print("Tracker interrumpido")
         return
@@ -278,7 +281,7 @@ def launch_flow():
         return
     for c in report["crossings"]:
         print("Cruces %s %s: %d" % (c["line"], c["direction"], c["count"]))
-    print("Resultados del tracker en", FLOW_OUTPUT)
+    print("Resultados del tracker en", output)
 
 
 def main(flow=False):
