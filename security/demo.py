@@ -28,6 +28,13 @@
 #   9 / 0    tau del clasificador  -0.02 / +0.02
 #
 # La unica clave valida es CUBIL (constante KEY de decoder.py).
+#
+# Al dar ACCESO CONCEDIDO (GRANTED) se ve el mensaje unos segundos, se cierran la camara y las
+# ventanas de la demo y se lanza el sistema propuesto (SignaFlow, camara de Abbey Road en directo,
+# metodo hybrid). Al terminar el tracker el programa se cierra. Opciones:
+#   python demo.py --no-flow               no lanza el tracker (para las pruebas de la fase 6, c / x)
+#   python demo.py --weights RUTA.pt       pesos YOLO11n (por defecto proposed_system/models/yolo11n.pt)
+# Requiere el entorno del sistema propuesto (ultralytics, torch, streamlink y ffmpeg).
 
 import os
 import sys
@@ -44,6 +51,7 @@ from decoder import SequenceDecoder, draw_overlay
 from features import extract
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)                       # raiz del repo (aqui esta proposed_system/)
 MODEL_FILE = os.path.join(HERE, "data", "modelo.npz")
 LETTERS = ["C", "U", "B", "I", "L", "A"]      # A = puno (borrar)
 NOTE_TIME = 3.0            # segundos que se ve un aviso en pantalla
@@ -53,6 +61,10 @@ FPS_FILE = os.path.join(HERE, "results", "fps.csv")           # FPS medios de ca
 LOG_HEADER = "fecha,tipo,resultado,segundos,secuencia,borrados"   # borrados = punos que borraron un signo
 FPS_HEADER = "fecha,fps_medios,ms_por_frame"
 END_EVENTS = ("GRANTED", "DENIED", "LOCKED", "TIMEOUT")        # eventos que cierran un intento
+GRANTED_SHOW = 2.0         # segundos que se ve ACCESO CONCEDIDO antes de lanzar el tracker
+FLOW_URL = "https://www.earthcam.com/world/england/london/abbeyroad/?cam=abbeyroad_uk"
+FLOW_CONFIG = os.path.join(ROOT, "proposed_system", "configs", "abbey_road.json")
+FLOW_OUTPUT = os.path.join(ROOT, "output", "abbey")
 
 
 # ---------------------------------------------------------------- registro de pruebas
@@ -239,7 +251,38 @@ def arg_half():
     return seg.MIN_HALF
 
 
-def main():
+def arg_weights():
+    """Pesos YOLO con --weights RUTA; None = los de por defecto del sistema propuesto."""
+    if "--weights" in sys.argv:
+        return sys.argv[sys.argv.index("--weights") + 1]
+    return None
+
+
+def launch_flow():
+    """Lanza el sistema propuesto (SignaFlow): camara de Abbey Road en directo, metodo hybrid.
+    Los mismos parametros que: python -m proposed_system.signaflow analyse --live --show-camera
+    --method hybrid --device auto --video URL --config abbey_road.json --output output/abbey"""
+    sys.path.append(ROOT)
+    options = dict(method="hybrid", device="auto", live=True, show=True, show_mask=False)
+    weights = arg_weights()
+    if weights:
+        options["weights"] = weights
+    try:
+        from proposed_system.signaflow import run_flow_analysis
+        report = run_flow_analysis(FLOW_URL, FLOW_CONFIG, FLOW_OUTPUT, **options)
+    except KeyboardInterrupt:
+        print("Tracker interrumpido")
+        return
+    except (ImportError, ValueError, OSError, RuntimeError) as exc:
+        print("SignaFlow: %s" % exc)
+        return
+    for c in report["crossings"]:
+        print("Cruces %s %s: %d" % (c["line"], c["direction"], c["count"]))
+    print("Resultados del tracker en", FLOW_OUTPUT)
+
+
+def main(flow=False):
+    """flow=True: al dar GRANTED se cierra la demo y se lanza el tracker (lo activa __main__)."""
     half = arg_half()
     if not log_format_ok(LOG_FILE):
         print("ERROR: %s ya existe con otro formato (sin la columna borrados)." % LOG_FILE)
@@ -268,6 +311,8 @@ def main():
     n_ready = 0                # frames con el sistema calibrado (para los FPS medios)
     t_ready = None
     proc_time = 0.0            # tiempo de procesado (segmentacion + clasificador + decoder)
+    granted_at = None          # instante del GRANTED (solo con flow)
+    go_flow = False            # True = hay que lanzar el tracker al salir del bucle
 
     cv2.namedWindow("demo")
     cv2.moveWindow("demo", 0, 0)
@@ -327,6 +372,9 @@ def main():
                 t_ready = now
         if event is not None:
             print("[%s] evento: %s" % (time.strftime("%H:%M:%S"), event))
+        if flow and event == "GRANTED":
+            granted_at = now
+            sess.say("Lanzando el sistema propuesto...", now)
 
         # pantalla
         if collecting == "bg":
@@ -362,6 +410,14 @@ def main():
             if sess.handle_key(key, now):
                 break
 
+        # tras ACCESO CONCEDIDO: unos segundos con el mensaje y se sale para lanzar el tracker
+        if granted_at is not None:
+            if sess.dec.key_state != "GRANTED":          # con r se cancela el lanzamiento
+                granted_at = None
+            elif now - granted_at >= GRANTED_SHOW:
+                go_flow = True
+                break
+
     cap.release()
     cv2.destroyAllWindows()
     if n_ready > 1:
@@ -371,7 +427,9 @@ def main():
         append_row(FPS_FILE, FPS_HEADER, "%s,%.1f,%.1f" % (time.strftime("%Y-%m-%d %H:%M:%S"),
                    n_ready / elapsed, 1000 * proc_time / n_ready))
     print("Clave final: %s | %s" % ("-".join(decoder.KEY), params_text(clf)))
+    if go_flow:
+        launch_flow()
 
 
 if __name__ == "__main__":
-    main()
+    main(flow="--no-flow" not in sys.argv)
