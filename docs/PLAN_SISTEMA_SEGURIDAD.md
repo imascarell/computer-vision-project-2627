@@ -68,7 +68,7 @@ Cámara → Undistort → ROI → YCrCb → Máscara (piel ∧ resta de fondo) �
 **Hecho cuando:** CUBIL desbloquea en directo y cualquier secuencia incorrecta se deniega.
 
 ### Fase 6 — Pruebas y métricas
-- v1 (5 clases): 12 intentos con la clave correcta y 12 con claves incorrectas (el plan inicial era 20 + 20; el protocolo realizado está en el [README](../README.md)).
+- v1 (5 clases): 12 intentos con la clave correcta y 12 con claves incorrectas (el plan inicial era 20 + 20; el protocolo realizado está en el [README](../security/README.md#pruebas-y-métricas-fase-6)).
 - v2 (6 clases, con puño): serie A sin puño (10 correctas + 10 incorrectas, 1 correcta excluida con motivo) y serie B con 10 intentos con corrección (se redujo el 20 + 20 inicial a 10 + 10); comparación v1 vs v2 (FRR, FAR, tiempo medio, FPS) en el README, datos en `security/results/v2/`.
 - Métricas: **FRR** (falso rechazo), **FAR** (falsa aceptación), tiempo medio de introducción de la clave y **FPS medios**.
 - Pruebas de robustez con otra luz y otro fondo; optimización si bajan los FPS.
@@ -120,4 +120,4 @@ Cámara → Undistort → ROI → YCrCb → Máscara (piel ∧ resta de fondo) �
 
 ## Estado
 
-Fases 0 a 6 hechas, incluida la v2 con puño (borrado del último signo) con las pruebas regrabadas el 1/12/2026. Fase 7: README y plan al día con la v2; figuras con 6 clases hechas; faltan el vídeo y el informe. La marcha del proyecto está en la tabla de estado del [README](../README.md).
+Fases 0 a 6 hechas, incluida la v2 con puño (borrado del último signo) con las pruebas regrabadas el 1/12/2026. Fase 7: README y plan al día con la v2; figuras con 6 clases hechas; faltan el vídeo y el informe. La marcha del proyecto está en la tabla de estado del [README](../security/README.md#estado).
