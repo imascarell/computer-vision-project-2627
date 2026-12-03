@@ -30,7 +30,7 @@ Tras un acceso correcto, el sistema de seguridad lanza Abbey Road automáticamen
 │   ├── docs/ABBEY_ROAD.md  # Guía de uso: teclas, resultados y FPS
 │   └── tests/            # Pruebas automáticas
 ├── docs/                 # Plan del sistema de seguridad y figuras del informe
-├── requirements.txt      # Dependencias del sistema de seguridad
+├── requirements.txt      # Dependencias Python del proyecto completo
 └── README.md
 ```
 
@@ -43,7 +43,7 @@ Prepara el entorno desde la **raíz del repositorio** con **Python 3.12**. Basta
 ```sh
 python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt -r proposed_system/requirements-yolo.txt
+python -m pip install -r requirements.txt
 ```
 
 **Windows · Símbolo del sistema**
@@ -51,12 +51,12 @@ python -m pip install -r requirements.txt -r proposed_system/requirements-yolo.t
 ```bat
 py -3.12 -m venv .venv
 call .venv\Scripts\activate.bat
-python -m pip install -r requirements.txt -r proposed_system/requirements-yolo.txt
+python -m pip install -r requirements.txt
 ```
 
 Abbey Road necesita además:
 
-- **Streamlink y FFmpeg** para leer el directo. En macOS, `brew install streamlink ffmpeg`. En Windows, `winget install streamlink` y `winget install --id Gyan.FFmpeg -e`, y después volver a abrir la terminal. Comprueba que `streamlink --version` y `ffmpeg -version` funcionan.
+- **FFmpeg** para leer el directo. En macOS, ejecuta `brew install ffmpeg`. En Windows, ejecuta `winget install --id Gyan.FFmpeg -e`, abre otra terminal y vuelve a activar el entorno. El archivo principal ya instala Streamlink. Comprueba ambos programas con `streamlink --version` y `ffmpeg -version`.
 - **Los pesos de YOLO11n** en `proposed_system/models/yolo11n.pt`. Los comandos de descarga y la suma de comprobación están en [`proposed_system/README.md`](proposed_system/README.md#yolo11n-weights).
 
 Para la demo de seguridad, usa la webcam con la que se hizo la calibración y se grabó el dataset de signos. Con `--device auto`, Abbey Road usa la GPU de Apple cuando está disponible y CPU en Windows.

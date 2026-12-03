@@ -39,11 +39,13 @@ Rutas y comandos de esta guía referidos a la raíz del repositorio.
 
 ## Instalación
 
-Requiere Python 3.10 o superior.
+Para la demo completa, activa el entorno de Python 3.12 y ejecuta este comando desde la raíz del repositorio.
 
 ```bash
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
+
+Si solo vas a usar seguridad con `--no-flow` o calibración, basta con `python -m pip install -r proposed_system/requirements-flow.txt` (Python 3.10 o superior).
 
 ## Uso
 
@@ -129,7 +131,7 @@ Bucle: cámara → undistort → ROI → segmentación → features → clasific
 
 **Borrado con el puño (A).** El puño no pertenece a la clave. Se confirma como cualquier signo (≥ 80 % de 15 frames) y borra el último signo confirmado, en cualquier posición; con la secuencia vacía no hace nada y no es un fallo. Después hay que retirar la mano 10 frames y el timeout de 5 s se reinicia. Tras un veredicto (`GRANTED`, `DENIED`, `LOCKED`) no borra. El error se recalcula comparando lo introducido con el prefijo de CUBIL, así que corregir un signo mal puesto evita el `DENIED`. En pantalla bajan los 5 puntos de progreso y aparece «signo borrado». `intentos.csv` tiene ahora la columna `borrados`. **Riesgo:** un puño en reposo dentro de la ROI borra la letra anterior, y un puño falso (o una letra tomada por A) sube el FRR.
 
-**Conexión con Abbey Road.** Tras `GRANTED` se ve ACCESO CONCEDIDO 2 s, se cierran la cámara y las ventanas de la demo y se lanza el sistema propuesto (directo de Abbey Road, método `hybrid`, vista de la cámara con la máscara oculta, como `python -m proposed_system.signaflow analyse --live --show-camera ...`). Al terminar el tracker el programa se cierra. Durante esos 2 s, `q` sale sin lanzarlo y `r` cancela el lanzamiento. `--weights RUTA` indica los pesos YOLO11n si no están en `proposed_system/models/yolo11n.pt`, `--output CARPETA` cambia la carpeta de resultados del tracker (por defecto `output/abbey`) y `--no-flow` desactiva el lanzamiento. En Windows, con el repositorio dentro de una carpeta sincronizada con OneDrive, el tracker terminó con `[WinError 5] Acceso denegado` al borrar `.analisis-en-curso` en la carpeta de salida; usa `--output` con una carpeta fuera de OneDrive. **Aviso:** el tracker se ejecuta en el mismo proceso, así que `demo.py` debe lanzarse con el entorno virtual activo que tiene las dependencias de los dos sistemas (`requirements.txt`, `proposed_system/requirements-yolo.txt`, y Streamlink y FFmpeg para el directo). No instala nada: si falta algo, tras ACCESO CONCEDIDO aparece una línea `SignaFlow: ...` y el programa termina. La seguridad sola solo necesita `requirements.txt`. Los resultados del tracker se guardan en `output/abbey`.
+**Conexión con Abbey Road.** Tras `GRANTED` se ve ACCESO CONCEDIDO 2 s, se cierran la cámara y las ventanas de la demo y se lanza el sistema propuesto (directo de Abbey Road, método `hybrid`, vista de la cámara con la máscara oculta, como `python -m proposed_system.signaflow analyse --live --show-camera ...`). Al terminar el tracker el programa se cierra. Durante esos 2 s, `q` sale sin lanzarlo y `r` cancela el lanzamiento. `--weights RUTA` indica los pesos YOLO11n si no están en `proposed_system/models/yolo11n.pt`, `--output CARPETA` cambia la carpeta de resultados del tracker (por defecto `output/abbey`) y `--no-flow` desactiva el lanzamiento. En Windows, con el repositorio dentro de una carpeta sincronizada con OneDrive, el tracker terminó con `[WinError 5] Acceso denegado` al borrar `.analisis-en-curso` en la carpeta de salida; usa `--output` con una carpeta fuera de OneDrive. **Aviso:** el tracker se ejecuta en el mismo proceso, así que `demo.py` debe lanzarse con el entorno virtual activo que tiene las dependencias de los dos sistemas (`requirements.txt` de la raíz) y con FFmpeg disponible para el directo. No instala nada: si falta algo, tras ACCESO CONCEDIDO aparece una línea `SignaFlow: ...` y el programa termina. Los resultados del tracker se guardan en `output/abbey`.
 
 **Limitación conocida:** si el color del fondo cae dentro del rango de piel (pared beige con luz amarilla, por ejemplo), el filtro de piel no separa y la segmentación depende casi solo de la resta de fondo, que se ve afectada por las sombras. La pantalla avisa de este caso. Se recomienda fondo liso y neutro con luz estable.
 
@@ -187,7 +189,7 @@ Cómo leer la tabla: las condiciones no son idénticas (otro tau, `--half 14`, o
 python docs/figuras/generar_figuras.py
 ```
 
-Genera en `docs/figuras/` (necesita matplotlib además de `requirements.txt`; solo lee `security/captures/` y `security/data/dataset.npz`):
+Genera en `docs/figuras/` (usa Matplotlib, incluido en `requirements.txt`, y lee `security/captures/` y `security/data/dataset.npz`):
 
 - [`diagrama_bloques.png`](../docs/figuras/diagrama_bloques.png): pipeline completo, de la cámara al veredicto.
 - [`secuencia_transformaciones.png`](../docs/figuras/secuencia_transformaciones.png): los 7 pasos de la segmentación (letra C, captura de la fase 2).

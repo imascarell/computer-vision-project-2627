@@ -32,20 +32,19 @@ if not exist .venv\Scripts\python.exe py -3.12 -m venv .venv
 call .venv\Scripts\activate.bat
 ```
 
-Install the requirements for the hybrid demo.
+Install the Python dependencies for the full project, including the hybrid demo and Streamlink.
 
 ```sh
-python -m pip install -r proposed_system/requirements-yolo.txt
+python -m pip install -r requirements.txt
 ```
 
-For the classical background modes, install `proposed_system/requirements-flow.txt` and choose `--method background` or `--method mog2`. The repository's root `requirements.txt` covers the security module.
+For a local video, you can use a smaller installation. Choose `proposed_system/requirements-flow.txt` for `--method background` or `--method mog2`, or `proposed_system/requirements-yolo.txt` for the hybrid method.
 
 ### Live camera tools
 
-The EarthCam feed uses **Streamlink** and **FFmpeg**. With Homebrew on macOS, run `brew install streamlink ffmpeg`. With WinGet on Windows, run the following and reopen Command Prompt.
+The EarthCam feed uses **Streamlink** and the **FFmpeg** executable. With Homebrew on macOS, run `brew install ffmpeg`. With WinGet on Windows, run the following, reopen Command Prompt and reactivate the environment.
 
 ```bat
-winget install streamlink
 winget install --id Gyan.FFmpeg -e
 ```
 

@@ -30,7 +30,7 @@ After a successful sign sequence, the security module launches Abbey Road automa
 │   ├── docs/ABBEY_ROAD.md  # Operating guide: keys, results and FPS
 │   └── tests/            # Automated tests
 ├── docs/                 # Security system plan and report figures
-├── requirements.txt      # Security system dependencies
+├── requirements.txt      # Python dependencies for the whole project
 └── README.md
 ```
 
@@ -43,7 +43,7 @@ Set up the environment from the **root of the repository** with **Python 3.12**.
 ```sh
 python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt -r proposed_system/requirements-yolo.txt
+python -m pip install -r requirements.txt
 ```
 
 **Windows · Command Prompt**
@@ -51,12 +51,12 @@ python -m pip install -r requirements.txt -r proposed_system/requirements-yolo.t
 ```bat
 py -3.12 -m venv .venv
 call .venv\Scripts\activate.bat
-python -m pip install -r requirements.txt -r proposed_system/requirements-yolo.txt
+python -m pip install -r requirements.txt
 ```
 
 Abbey Road also needs:
 
-- **Streamlink and FFmpeg** to read the live feed. On macOS, run `brew install streamlink ffmpeg`. On Windows, run `winget install streamlink` and `winget install --id Gyan.FFmpeg -e`, then reopen the terminal. Check that `streamlink --version` and `ffmpeg -version` both work.
+- **FFmpeg** to read the live feed. On macOS, run `brew install ffmpeg`. On Windows, run `winget install --id Gyan.FFmpeg -e`, open a new terminal and reactivate the environment. The root requirements file installs Streamlink. Check both tools with `streamlink --version` and `ffmpeg -version`.
 - **The YOLO11n weights** saved as `proposed_system/models/yolo11n.pt`. The download commands and the checksum are in [`proposed_system/README.md`](proposed_system/README.md#yolo11n-weights).
 
 For the security demo, use the webcam associated with the calibration and recorded sign dataset. With `--device auto`, Abbey Road uses the Apple GPU when available and the CPU on Windows.

@@ -1,2 +1,5 @@
-opencv-python>=4.8
-numpy>=1.24
+# Security, webcam calibration and Abbey Road (including YOLO)
+-r proposed_system/requirements-yolo.txt
+streamlink==8.6.3
+# Report figures
+matplotlib==3.11.2
