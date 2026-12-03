@@ -37,7 +37,8 @@ def main():
     )
     analysis.add_argument("--weights", "--pesos", default=DEFAULT_WEIGHTS)
     analysis.add_argument(
-        "--device", "--dispositivo", choices=["cpu", "mps", "auto"], default="cpu"
+        "--device", "--dispositivo", choices=["cpu", "cuda", "mps", "auto"], default="cpu",
+        help="YOLO inference device (default: cpu). Auto tries NVIDIA CUDA, then Apple MPS, then CPU.",
     )
     analysis.add_argument("--interval", "--intervalo", dest="interval_s", type=float, default=10.0)
     analysis.add_argument("--montage-at", "--montaje-en", dest="montage_s", type=float, default=3.0)

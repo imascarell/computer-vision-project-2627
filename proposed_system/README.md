@@ -72,7 +72,11 @@ The expected SHA-256 checksum is `0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9
 
 ## Run the live demo
 
-The command is the same on macOS and Windows. With `--device auto`, the application uses the Apple GPU (MPS) when available, otherwise it uses the CPU. Use `--device cpu` to run a CPU comparison.
+The same command works on macOS and Windows. For YOLO, `--device auto` tries an NVIDIA GPU (CUDA), then an Apple GPU (MPS), then the CPU. Use `--device cuda`, `--device mps` or `--device cpu` to request a specific device. Omitting the option selects the CPU.
+
+On Windows with an NVIDIA GPU, use a compatible driver and a CUDA-enabled PyTorch build matching the versions in `proposed_system/requirements-yolo.txt`. Run `python -c "import torch; print(torch.cuda.is_available())"` in the project environment to check that PyTorch can see the GPU. [PyTorch installation guide](https://pytorch.org/get-started/locally/)
+
+After a run, the `device` field in `resumen.json` shows where YOLO ran (`cuda:0`, `mps` or `cpu`). If the requested GPU is unavailable or inference has to retry on the CPU, `fallback` records the reason.
 
 ```sh
 python -m proposed_system.signaflow analyse --live --show-camera --method hybrid --device auto --video "https://www.earthcam.com/world/england/london/abbeyroad/?cam=abbeyroad_uk" --config proposed_system/configs/abbey_road.json --output output/abbey

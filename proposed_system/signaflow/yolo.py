@@ -141,16 +141,16 @@ class RoadUserDetector:
         self.image_size = settings.get("yolo_imgsz", 640)
         self.roadworks_sign = settings.get("roadworks_sign")
         self.rider_memory_s = settings.get("rider_memory_s", 0.0) if hybrid else 0.0
-        if device not in ("auto", "mps", "cpu"):
-            raise ValueError("Choose auto, cpu or mps for the neural detector.")
+        if device not in ("auto", "cuda", "mps", "cpu"):
+            raise ValueError("Choose auto, cuda, mps or cpu for the neural detector.")
         self.device = "cpu"
         self.fallback_reason = None
-        if device != "cpu":
-            mps = getattr(torch.backends, "mps", None) if torch is not None else None
-            if mps is not None and mps.is_available():
-                self.device = "mps"
-            elif device == "mps":
-                self.fallback_reason = "MPS unavailable"
+        if device in ("auto", "cuda") and torch is not None and torch.cuda.is_available():
+            self.device = "cuda:0"
+        elif device in ("auto", "mps") and torch is not None and torch.backends.mps.is_available():
+            self.device = "mps"
+        elif device in ("cuda", "mps"):
+            self.fallback_reason = f"{device.upper()} unavailable"
         self.reset_temporal()
 
     def reset_temporal(self):
@@ -207,10 +207,11 @@ class RoadUserDetector:
         try:
             result = self.model.predict(frame, device=self.device, **options)[0]
         except (RuntimeError, NotImplementedError) as exc:
-            if self.device != "mps":
+            if self.device == "cpu":
                 raise
             self.fallback_reason = str(exc)
-            warnings.warn("MPS inference failed. Retrying on CPU.", RuntimeWarning)
+            backend = self.device.split(":")[0].upper()
+            warnings.warn(f"{backend} inference failed. Retrying on CPU.", RuntimeWarning)
             self.device = "cpu"
             self.model.to("cpu")
             result = self.model.predict(frame, device="cpu", **options)[0]

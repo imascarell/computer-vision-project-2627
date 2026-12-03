@@ -59,7 +59,7 @@ Abbey Road also needs:
 - **FFmpeg** to read the live feed. On macOS, run `brew install ffmpeg`. On Windows, run `winget install --id Gyan.FFmpeg -e`, open a new terminal and reactivate the environment. The root requirements file installs Streamlink. Check both tools with `streamlink --version` and `ffmpeg -version`.
 - **The YOLO11n weights** saved as `proposed_system/models/yolo11n.pt`. The download commands and the checksum are in [`proposed_system/README.md`](proposed_system/README.md#yolo11n-weights).
 
-For the security demo, use the webcam associated with the calibration and recorded sign dataset. With `--device auto`, Abbey Road uses the Apple GPU when available and the CPU on Windows.
+For the security demo, use the webcam associated with the calibration and recorded sign dataset. With `--device auto`, Abbey Road runs YOLO on an NVIDIA GPU if PyTorch detects CUDA, on an Apple GPU if it detects MPS, or on the CPU if neither is available.
 
 ## Run each part on its own
 

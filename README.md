@@ -59,7 +59,7 @@ Abbey Road necesita además:
 - **FFmpeg** para leer el directo. En macOS, ejecuta `brew install ffmpeg`. En Windows, ejecuta `winget install --id Gyan.FFmpeg -e`, abre otra terminal y vuelve a activar el entorno. El archivo principal ya instala Streamlink. Comprueba ambos programas con `streamlink --version` y `ffmpeg -version`.
 - **Los pesos de YOLO11n** en `proposed_system/models/yolo11n.pt`. Los comandos de descarga y la suma de comprobación están en [`proposed_system/README.md`](proposed_system/README.md#yolo11n-weights).
 
-Para la demo de seguridad, usa la webcam con la que se hizo la calibración y se grabó el dataset de signos. Con `--device auto`, Abbey Road usa la GPU de Apple cuando está disponible y CPU en Windows.
+Para la demo de seguridad, usa la webcam con la que se hizo la calibración y se grabó el dataset de signos. Con `--device auto`, Abbey Road ejecuta YOLO en la GPU NVIDIA si PyTorch detecta CUDA, en la GPU de Apple si detecta MPS o en la CPU si ninguna está disponible.
 
 **Aviso:** al conceder el acceso, `security/demo.py` lanza Abbey Road dentro del mismo programa. Por eso la demo se ejecuta con el entorno virtual de esta sección activo, el que tiene instaladas las dependencias de los dos bloques, y no instala nada por su cuenta. Si falta alguna dependencia o los pesos de YOLO11n, tras ACCESO CONCEDIDO aparece una línea `SignaFlow: ...` y el programa termina. Para usar solo la seguridad, añade `--no-flow`.
 

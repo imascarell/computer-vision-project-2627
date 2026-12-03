@@ -150,10 +150,10 @@ from proposed_system.signaflow.detectors import Detector
 
 sys.modules.update(torch=None, ultralytics=None)
 model = SimpleNamespace(names={0: "person"})
-for device in ("cpu", "auto", "mps"):
+for device in ("cpu", "auto", "mps", "cuda"):
     detector = Detector("yolo", {}, model=model, device=device)
     assert detector.device == "cpu"
-    assert bool(detector.fallback_reason) == (device == "mps")
+    assert bool(detector.fallback_reason) == (device in ("mps", "cuda"))
 """
         subprocess.run([sys.executable, "-c", program], check=True)
 

@@ -2,11 +2,12 @@
 
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import cv2
 import numpy as np
 
+from proposed_system.signaflow.__main__ import main
 from proposed_system.signaflow.detectors import Detector
 
 
@@ -27,6 +28,60 @@ class HybridDetectorTests(unittest.TestCase):
     def setUp(self):
         self.bg = np.full((120, 180, 3), 50, np.uint8)
         self.scene = {"roi": [[0, 0], [119, 0], [119, 119], [0, 119]]}
+
+    def test_analysis_command_accepts_cuda_and_defaults_to_cpu(self):
+        args = ["signaflow", "analyse", "--video", "clip", "--config", "scene", "--output", "out"]
+        for options, expected in [(["--device", "cuda"], "cuda"), ([], "cpu")]:
+            with (
+                self.subTest(options=options),
+                patch("sys.argv", args + options),
+                patch("proposed_system.signaflow.__main__.run_flow_analysis", return_value={}) as run,
+                patch("builtins.print"),
+            ):
+                main()
+                self.assertEqual(run.call_args.kwargs["device"], expected)
+
+    @patch("proposed_system.signaflow.yolo.torch")
+    def test_device_selection_reaches_yolo(self, torch):
+        cases = [
+            # Request, CUDA available, MPS available, device passed to YOLO.
+            ("auto", True, True, "cuda:0"),
+            ("auto", False, True, "mps"),
+            ("auto", False, False, "cpu"),
+            ("cuda", True, False, "cuda:0"),
+            ("cuda", False, True, "cpu"),
+            ("mps", True, False, "cpu"),
+            ("mps", True, True, "mps"),
+            ("cpu", True, True, "cpu"),
+        ]
+        for request, cuda, mps, expected in cases:
+            with self.subTest(request=request, cuda=cuda, mps=mps):
+                torch.cuda.is_available.return_value = cuda
+                torch.backends.mps.is_available.return_value = mps
+                model = predictions()
+                detector = Detector("hybrid", self.scene, self.bg, model=model, device=request)
+                detector.detect(self.bg, 0)
+                self.assertEqual(model.predict.call_args.kwargs["device"], expected)
+                fell_back = request in ("cuda", "mps") and expected == "cpu"
+                self.assertEqual(bool(detector.fallback_reason), fell_back)
+
+    @patch("proposed_system.signaflow.yolo.torch")
+    def test_failed_gpu_retries_the_frame_and_stays_on_cpu(self, torch):
+        torch.cuda.is_available.return_value = True
+        torch.backends.mps.is_available.return_value = True
+        for request, first_device in [("cuda", "cuda:0"), ("mps", "mps")]:
+            with self.subTest(request=request):
+                model = predictions((0, 20, 20, 35, 75))
+                result = model.predict.return_value
+                model.predict.side_effect = [RuntimeError("GPU error"), result, result]
+                detector = Detector("yolo", self.scene, model=model, device=request)
+                with self.assertWarns(RuntimeWarning):
+                    boxes, _ = detector.detect(self.bg, 0)
+                self.assertEqual([box["label"] for box in boxes], ["person"])
+                self.assertTrue(detector.fallback_reason)
+                detector.detect(self.bg, 1)
+                devices = [call.kwargs["device"] for call in model.predict.call_args_list]
+                self.assertEqual(devices, [first_device, "cpu", "cpu"])
 
     def test_full_frame_vehicles_and_stationary_people_with_and_without_tracking(self):
         model = predictions((2, 141, 43, 175, 74), (0, 45, 30, 70, 90), (0, 130, 12, 142, 44))
